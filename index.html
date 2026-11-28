@@ -1,0 +1,1112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quantum Trajectory Lab — the Jaynes–Cummings model</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:ital,wght@0,500;0,600;1,400&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --chassis:#10151d;
+  --panel:#161d29;
+  --panel2:#1b2433;
+  --line:#26324a;
+  --ink:#e9e5d8;
+  --muted:#7e8ca3;
+  --amber:#f2a33c;      /* field / photon trace */
+  --cyan:#5ac8e0;       /* qubit trace */
+  --violet:#b48ce0;     /* fork branch */
+  --red:#e05a5a;        /* jumps / clicks */
+  --green:#7ec97e;      /* photons stolen by hand */
+  --mono:'IBM Plex Mono',monospace;
+  --sans:'IBM Plex Sans',sans-serif;
+  --serif:'IBM Plex Serif',serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--chassis);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.45}
+button{font-family:var(--sans);cursor:pointer}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+
+/* ---------- header ---------- */
+header{display:flex;align-items:baseline;gap:20px;flex-wrap:wrap;padding:16px 22px 10px;border-bottom:1px solid var(--line)}
+header h1{font-family:var(--serif);font-weight:600;font-size:21px;letter-spacing:.2px}
+header h1 .jc{color:var(--amber)}
+header .sub{color:var(--muted);font-size:13px;font-style:italic;font-family:var(--serif)}
+.stage-tabs{margin-left:auto;display:flex;gap:6px}
+.stage-tabs button{background:var(--panel);border:1px solid var(--line);color:var(--muted);
+  padding:7px 14px;border-radius:8px;font-size:13px;font-weight:500}
+.stage-tabs button.active{background:var(--panel2);color:var(--ink);border-color:var(--amber)}
+.stage-tabs button:disabled{opacity:.4;cursor:not-allowed}
+.toplinks{display:flex;gap:6px}
+.toplinks button{background:none;border:1px solid var(--line);color:var(--muted);padding:7px 12px;border-radius:8px;font-size:13px}
+.toplinks button[aria-expanded="true"]{color:var(--ink);border-color:var(--muted)}
+
+/* ---------- drawers ---------- */
+.drawer{display:none;border-bottom:1px solid var(--line);background:var(--panel);padding:18px 22px}
+.drawer.open{display:block}
+.drawer h2{font-family:var(--serif);font-size:16px;margin-bottom:10px}
+.physics-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:22px;max-width:1200px}
+.physics-cols p{color:var(--muted);font-size:13.5px;margin-bottom:8px}
+.physics-cols .eq{font-family:var(--serif);font-size:16px;color:var(--ink);background:var(--panel2);
+  border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:8px 0;text-align:center}
+.physics-cols b{color:var(--ink);font-weight:600}
+.exp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.exp-card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.exp-card .tag{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:.5px}
+.exp-card h3{font-family:var(--serif);font-size:15.5px;font-weight:600}
+.exp-card .q{font-size:13px;color:var(--ink)}
+.exp-card .q em{color:var(--amber);font-style:normal;font-weight:600}
+.exp-card .discussion{display:none;font-size:12.5px;color:var(--muted);border-top:1px dashed var(--line);padding-top:8px}
+.exp-card.revealed .discussion{display:block}
+.exp-card .row{display:flex;gap:8px;margin-top:auto}
+.exp-card .row button{flex:1;font-size:12.5px;padding:6px;border-radius:7px;border:1px solid var(--line)}
+.exp-card .setup{background:var(--amber);border-color:var(--amber);color:#211703;font-weight:600}
+.exp-card .reveal{background:none;color:var(--muted)}
+
+/* ---------- layout ---------- */
+main{display:grid;grid-template-columns:288px 1fr;gap:14px;padding:14px 22px 22px;max-width:1500px;margin:0 auto}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+
+/* ---------- control rack ---------- */
+#rack{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card h2{font-size:11.5px;letter-spacing:1.4px;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:10px}
+.knob{margin-bottom:11px}
+.knob label{display:flex;justify-content:space-between;font-size:13px;color:var(--ink);margin-bottom:3px}
+.knob label .val{font-family:var(--mono);color:var(--amber);font-size:12.5px}
+input[type=range]{width:100%;accent-color:var(--amber);height:20px}
+input[type=range]:disabled{accent-color:var(--muted);opacity:.45}
+.seg{display:flex;gap:5px;flex-wrap:wrap}
+.seg button{flex:1;background:var(--panel2);border:1px solid var(--line);color:var(--muted);
+  font-size:12.5px;padding:6px 4px;border-radius:7px;white-space:nowrap}
+.seg button.on{color:var(--ink);border-color:var(--amber);background:#22293a}
+.runrow{display:flex;gap:6px;margin-bottom:8px}
+.runrow button{flex:1;padding:8px 4px;border-radius:8px;border:1px solid var(--line);
+  background:var(--panel2);color:var(--ink);font-weight:600;font-size:13px}
+.runrow button:disabled{opacity:.4;cursor:not-allowed}
+#btn-run.running{background:var(--amber);color:#211703;border-color:var(--amber)}
+.actrow{display:flex;flex-direction:column;gap:6px}
+.actrow button{padding:7px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font-size:12.5px;text-align:left;padding-left:10px}
+.actrow button:disabled{opacity:.4;cursor:not-allowed}
+.actrow button .hint{color:var(--muted);font-size:11px;display:block}
+.seedrow{display:flex;gap:6px;align-items:center;margin-top:4px}
+.seedrow input{width:90px;background:var(--panel2);border:1px solid var(--line);color:var(--ink);
+  font-family:var(--mono);font-size:12px;padding:5px 7px;border-radius:6px}
+.seedrow button{background:none;border:1px solid var(--line);color:var(--muted);border-radius:6px;padding:5px 8px;font-size:12px}
+.note{font-size:12px;color:var(--muted);margin-top:6px}
+.note b{color:var(--cyan);font-weight:600}
+
+/* ---------- scope column ---------- */
+#scopes{display:flex;flex-direction:column;gap:12px;min-width:0}
+.scope-head{display:flex;align-items:center;gap:10px}
+.scope-head h2{font-size:11.5px;letter-spacing:1.4px;text-transform:uppercase;color:var(--muted);font-weight:600}
+.scope-head .legend{margin-left:auto;display:flex;gap:14px;font-size:11.5px;color:var(--muted);font-family:var(--mono)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+canvas{display:block;width:100%;border-radius:8px;background:#0c1017}
+.toprow{display:grid;grid-template-columns:1fr 210px;gap:12px}
+@media(max-width:1100px){.toprow{grid-template-columns:1fr}}
+#gaugecard{display:flex;flex-direction:column}
+#readouts{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin-top:10px;font-family:var(--mono);font-size:12.5px}
+#readouts .k{color:var(--muted)}
+#readouts .v{text-align:right;color:var(--ink)}
+#readouts .v.hot{color:var(--amber)}
+.viewtabs{display:flex;gap:6px;margin-left:8px}
+.viewtabs button{background:none;border:1px solid var(--line);color:var(--muted);font-size:12px;padding:4px 10px;border-radius:6px}
+.viewtabs button.on{color:var(--ink);border-color:var(--amber)}
+#ensemble-controls{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#ensemble-controls button{background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:6px 12px;font-size:12.5px}
+#ensemble-controls .count{font-family:var(--mono);color:var(--amber);font-size:13px;margin-left:6px}
+#stage-banner{display:none;background:#1d2740;border:1px solid #33436b;color:#b9c6e2;border-radius:10px;
+  padding:10px 14px;font-size:13px}
+#stage-banner.show{display:block}
+footer{padding:10px 22px 26px;color:var(--muted);font-size:12px;max-width:1500px;margin:0 auto}
+footer a{color:var(--muted)}
+@media (prefers-reduced-motion: reduce){ *{scroll-behavior:auto} }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Quantum Trajectory Lab <span class="jc">·</span> Jaynes–Cummings model</h1>
+  <span class="sub">one qubit, one mode, one measurement record at a time</span>
+  <nav class="stage-tabs" aria-label="Stages">
+    <button id="tab-s1">1 · Closed system</button>
+    <button id="tab-s2" class="active">2 · Open cavity</button>
+    <button id="tab-s3" disabled title="Coming in the next build">3 · Micromaser</button>
+  </nav>
+  <div class="toplinks">
+    <button id="btn-physics" aria-expanded="false">The physics</button>
+    <button id="btn-exps" aria-expanded="false">Experiments</button>
+  </div>
+</header>
+
+<div class="drawer" id="drawer-physics">
+  <div class="physics-cols">
+    <div>
+      <h2>The model</h2>
+      <p>A two-level atom (qubit) exchanges one quantum at a time with a single mode of a cavity field. In a frame rotating at the cavity frequency, with the rotating-wave approximation:</p>
+      <div class="eq">Ĥ<sub>JC</sub>/ħ = Δ σ̂₊σ̂₋ + g( â<sup>†</sup>σ̂₋ + â σ̂₊ )</div>
+      <p><b>g</b> is the coupling rate, <b>Δ = ω<sub>q</sub> − ω<sub>c</sub></b> the detuning. Everything here is measured in units of g: time is the dimensionless <b>gt</b>, and all rates are quoted as fractions of g. The coupling slider scales g itself (g = 0 decouples the qubit — useful for watching the field alone).</p>
+    </div>
+    <div>
+      <h2>The trajectory rules</h2>
+      <p>Open the cavity: photons leak out at energy decay rate 2κ, and we imagine a perfect detector catching every one. A single run of the experiment — one <b>quantum trajectory</b> — follows three rules:</p>
+      <p><b>1.</b> Between clicks, evolve |ψ⟩ with the non-Hermitian Ĥ<sub>eff</sub> = Ĥ<sub>JC</sub> − iħκ â<sup>†</sup>â. The norm ⟨ψ|ψ⟩ shrinks — it is the probability that <em>no photon has been detected yet</em>.</p>
+      <p><b>2.</b> Draw a random number r ∈ (0,1). When ⟨ψ|ψ⟩ falls to r — <b style="color:var(--red)">click</b> — apply â, renormalise, draw a fresh r.</p>
+      <p><b>3.</b> Repeat. Average many trajectories and the master equation reappears.</p>
+    </div>
+    <div>
+      <h2>Why bother?</h2>
+      <p>The master equation describes an <em>ensemble</em>. A trajectory describes <em>one experimental run, conditioned on its measurement record</em>. The two tell very different stories: a smooth exponential decay of ⟨n̂⟩ can be built entirely from jagged staircases. And the record acts back on the state — including the silences: not detecting a photon is information too, and the state updates on it.</p>
+      <p>Companion reading: Carmichael, <i>An Open Systems Approach to Quantum Optics</i>; Haroche &amp; Raimond, <i>Exploring the Quantum</i>, ch. 4.</p>
+    </div>
+  </div>
+</div>
+
+<div class="drawer" id="drawer-exps">
+  <h2>Guided experiments — predict first, then run</h2>
+  <div class="exp-grid" id="exp-grid"></div>
+</div>
+
+<main>
+  <aside id="rack">
+    <div class="card" id="card-run">
+      <h2>Run</h2>
+      <div class="runrow">
+        <button id="btn-run">Run</button>
+        <button id="btn-step" title="Advance one step">Step</button>
+        <button id="btn-reset">Reset</button>
+      </div>
+      <div class="knob">
+        <label>Speed <span class="val" id="v-speed">1×</span></label>
+        <input type="range" id="k-speed" min="1" max="24" step="1" value="4">
+      </div>
+      <div class="seedrow">
+        <span style="font-size:12.5px;color:var(--muted)">Seed</span>
+        <input id="seed" value="20170808">
+        <button id="btn-reroll" title="New random seed">↻</button>
+        <button id="btn-link" title="Copy a link to this exact setup" style="margin-left:auto">Copy link</button>
+      </div>
+      <p class="note">Same seed + same knobs = the same trajectory, click for click. The link carries both.</p>
+    </div>
+
+    <div class="card">
+      <h2>Initial state</h2>
+      <div class="knob">
+        <label>Field</label>
+        <div class="seg" id="seg-field">
+          <button data-f="fock" class="on">Fock |n⟩</button>
+          <button data-f="coh">Coherent |α⟩</button>
+          <button data-f="sup">|n₁⟩+|n₂⟩</button>
+        </div>
+      </div>
+      <div class="knob" id="knob-n0">
+        <label>n <span class="val" id="v-n0">6</span></label>
+        <input type="range" id="k-n0" min="0" max="24" step="1" value="6">
+      </div>
+      <div class="knob" id="knob-a2" style="display:none">
+        <label>|α|² (mean photons) <span class="val" id="v-a2">9</span></label>
+        <input type="range" id="k-a2" min="0" max="16" step="1" value="9">
+      </div>
+      <div class="knob" id="knob-sup" style="display:none">
+        <label>n₁ , n₂ <span class="val" id="v-sup">3 , 12</span></label>
+        <input type="range" id="k-n1" min="0" max="20" step="1" value="3">
+        <input type="range" id="k-n2" min="0" max="24" step="1" value="12">
+      </div>
+      <div class="knob">
+        <label>Qubit</label>
+        <div class="seg" id="seg-qubit">
+          <button data-q="g" class="on">|g⟩</button>
+          <button data-q="e">|e⟩</button>
+          <button data-q="s">(|g⟩+|e⟩)/√2</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>System</h2>
+      <div class="knob">
+        <label>Coupling g <span class="val" id="v-gc">1.00 g₀</span></label>
+        <input type="range" id="k-gc" min="0" max="1.5" step="0.05" value="1">
+      </div>
+      <div class="knob">
+        <label>Detuning Δ <span class="val" id="v-delta">0.0 g₀</span></label>
+        <input type="range" id="k-delta" min="-3" max="3" step="0.1" value="0">
+      </div>
+      <div class="knob" id="knob-kappa">
+        <label>Cavity loss κ <span class="val" id="v-kappa">0.040 g₀</span></label>
+        <input type="range" id="k-kappa" min="0" max="0.2" step="0.005" value="0.04">
+      </div>
+      <p class="note" id="note-kappa">Photon energy decays at 2κ. Change any knob and the run restarts.</p>
+    </div>
+
+    <div class="card" id="card-actions">
+      <h2>Intervene</h2>
+      <div class="actrow">
+        <button id="btn-steal">Steal a photon now
+          <span class="hint">apply â by hand, mid-run</span></button>
+        <button id="btn-fork">Fork this trajectory
+          <span class="hint">same past, different randomness from here</span></button>
+      </div>
+    </div>
+  </aside>
+
+  <section id="scopes">
+    <div id="stage-banner"></div>
+
+    <div class="scope-head">
+      <h2 id="view-title">Single trajectory</h2>
+      <div class="viewtabs" id="viewtabs">
+        <button id="vt-single" class="on">Single</button>
+        <button id="vt-ens">Ensemble</button>
+      </div>
+      <div class="legend" id="legend-main">
+        <span><i style="background:var(--amber)"></i>field ⟨n̂⟩</span>
+        <span><i style="background:var(--cyan)"></i>qubit P(e)</span>
+        <span id="leg-fork" style="display:none"><i style="background:var(--violet)"></i>fork</span>
+        <span><i style="background:var(--red)"></i>click</span>
+      </div>
+    </div>
+
+    <div id="view-single">
+      <div class="toprow">
+        <div class="card">
+          <h2>Photon number distribution P(n) <span id="pn-sub" style="text-transform:none;letter-spacing:0;color:var(--muted)"></span></h2>
+          <canvas id="cv-pn" height="190"></canvas>
+        </div>
+        <div class="card" id="gaugecard">
+          <h2>No-click survival ⟨ψ|ψ⟩</h2>
+          <canvas id="cv-gauge" height="120"></canvas>
+          <p class="note" id="gauge-note">A click happens when the level reaches the red line.</p>
+          <div id="readouts">
+            <span class="k">time gt</span><span class="v" id="r-t">0.0</span>
+            <span class="k">⟨n̂⟩</span><span class="v hot" id="r-n">—</span>
+            <span class="k">Mandel Q</span><span class="v" id="r-q">—</span>
+            <span class="k">P(e)</span><span class="v" id="r-pe">—</span>
+            <span class="k">clicks</span><span class="v" id="r-clicks">0</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:12px">
+        <h2>Field — ⟨n̂⟩ over time</h2>
+        <canvas id="cv-n" height="150"></canvas>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <h2>Qubit — P(e) over time</h2>
+        <canvas id="cv-pe" height="110"></canvas>
+      </div>
+      <div class="card" style="margin-top:12px" id="card-clicks">
+        <h2>Detector record</h2>
+        <canvas id="cv-clicks" height="56"></canvas>
+      </div>
+    </div>
+
+    <div id="view-ens" style="display:none">
+      <div class="card">
+        <h2>Ensemble — ⟨n̂⟩ of individual trajectories, and their running mean</h2>
+        <div id="ensemble-controls" style="margin-bottom:10px">
+          <button id="ens-1">+1 trajectory</button>
+          <button id="ens-10">+10</button>
+          <button id="ens-100">+100</button>
+          <button id="ens-clear">Clear</button>
+          <span class="count" id="ens-count">0 trajectories</span>
+          <span style="font-size:12px;color:var(--muted)" id="ens-note">Uses the current knobs and initial state. The bold line is the mean — watch it smooth out as N grows.</span>
+        </div>
+        <canvas id="cv-ens" height="340"></canvas>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Built by V. S. C. Canela with Claude · physics per Carmichael's quantum trajectory theory · related reading:
+  Canela &amp; Carmichael, <i>Phys. Rev. Lett.</i> <b>124</b>, 063604 (2020).
+  Exact dressed-state propagation — no integrator, no timestep error.
+</footer>
+
+<script>
+"use strict";
+/* ============================================================
+   ENGINE — exact block propagation of the RWA Jaynes–Cummings
+   model with cavity loss, unraveled by photon counting.
+   Basis |q,n>, q=0:g 1:e, n=0..NMAX.
+   Excitation-conserving blocks: {|e,m-1>, |g,m>}, m=1..NMAX.
+   H_eff = Δσ+σ- + gc(a†σ- + aσ+) - iκ a†a   (units: g0=1)
+   ============================================================ */
+const NMAX = 56;
+const DT = 0.02;               // base step in gt
+const SAMPLE_EVERY = 5;        // history sample = 0.1 gt
+
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;
+  let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;
+  return ((t^t>>>14)>>>0)/4294967296;}}
+
+function csqrt(re,im){ // principal sqrt of complex number
+  const r=Math.hypot(re,im);
+  const sr=Math.sqrt((r+re)/2);
+  let si=Math.sqrt(Math.max(0,(r-re)/2));
+  if(im<0) si=-si;
+  return [sr,si];
+}
+
+/* Build per-block 2x2 propagators for a given (params, dt).
+   Returns {U:Float64Array(NMAX*8), edgeRe, edgeIm} */
+function buildProp(p,dt){
+  const U=new Float64Array(NMAX*8);
+  const dre=p.delta/2, dim=p.kappa/2;          // d=(Δ+iκ)/2, same all blocks
+  for(let m=1;m<=NMAX;m++){
+    const b=p.gc*Math.sqrt(m);
+    // Ω = sqrt(d^2 + b^2)
+    const w2re=dre*dre-dim*dim+b*b, w2im=2*dre*dim;
+    const [Wr,Wi]=csqrt(w2re,w2im);
+    const zr=Wr*dt, zi=Wi*dt;
+    // C=cos z, Sn=sin z (complex)
+    const Cre=Math.cos(zr)*Math.cosh(zi), Cim=-Math.sin(zr)*Math.sinh(zi);
+    const Sre=Math.sin(zr)*Math.cosh(zi), Sim= Math.cos(zr)*Math.sinh(zi);
+    // S = sin z / Ω  (limit dt as Ω->0)
+    let SRre,SRim;
+    const Wm2=Wr*Wr+Wi*Wi;
+    if(Wm2<1e-24){SRre=dt;SRim=0;}
+    else{SRre=(Sre*Wr+Sim*Wi)/Wm2; SRim=(Sim*Wr-Sre*Wi)/Wm2;}
+    // E = exp(-i s dt), s = Δ/2 - iκ(2m-1)/2
+    const sr=p.delta/2, si=-p.kappa*(2*m-1)/2;
+    const amp=Math.exp(si*dt);
+    const Ere=amp*Math.cos(sr*dt), Eim=-amp*Math.sin(sr*dt);
+    // DS = d*S ; bS = b*S
+    const DSre=dre*SRre-dim*SRim, DSim=dre*SRim+dim*SRre;
+    const bSre=b*SRre, bSim=b*SRim;
+    // A00 = C - i·DS = (Cre+DSim, Cim-DSre)
+    const A00re=Cre+DSim, A00im=Cim-DSre;
+    // A11 = C + i·DS
+    const A11re=Cre-DSim, A11im=Cim+DSre;
+    // A01 = -i·bS = (bSim, -bSre)
+    const A01re=bSim, A01im=-bSre;
+    const o=(m-1)*8;
+    U[o+0]=Ere*A00re-Eim*A00im; U[o+1]=Ere*A00im+Eim*A00re; // U00
+    U[o+2]=Ere*A01re-Eim*A01im; U[o+3]=Ere*A01im+Eim*A01re; // U01 (=U10)
+    U[o+4]=U[o+2];              U[o+5]=U[o+3];              // U10
+    U[o+6]=Ere*A11re-Eim*A11im; U[o+7]=Ere*A11im+Eim*A11re; // U11
+  }
+  // top edge |e,NMAX>: e^{-i(Δ - iκNMAX)dt}
+  const ea=Math.exp(-p.kappa*NMAX*dt);
+  return {U, edgeRe:ea*Math.cos(p.delta*dt), edgeIm:-ea*Math.sin(p.delta*dt)};
+}
+
+const idx=(q,n)=>2*(q*(NMAX+1)+n);
+
+class Trajectory{
+  constructor(params, initSpec, seed){
+    this.p={...params};
+    this.rng=mulberry32(seed);
+    this.psi=new Float64Array(2*2*(NMAX+1));
+    this.t=0;
+    this.clicks=[];      // {t, manual}
+    this.hist={t:[],n:[],pe:[],norm:[]};
+    this.stepCount=0;
+    this.prop=buildProp(this.p,DT);
+    this.setInit(initSpec);
+    this.r=this.rng();
+    this.recordSample();
+  }
+  setInit(spec){
+    const psi=this.psi; psi.fill(0);
+    // field amplitudes
+    const f=new Float64Array(NMAX+1);
+    if(spec.field==='fock'){ f[Math.min(spec.n0,NMAX)]=1; }
+    else if(spec.field==='sup'){
+      f[Math.min(spec.n1,NMAX)]=Math.SQRT1_2;
+      f[Math.min(spec.n2,NMAX)]=Math.SQRT1_2;
+      if(spec.n1===spec.n2){f.fill(0);f[Math.min(spec.n1,NMAX)]=1;}
+    } else { // coherent, alpha real
+      const a=Math.sqrt(spec.a2);
+      let c=Math.exp(-spec.a2/2); f[0]=c;
+      for(let n=1;n<=NMAX;n++){c*=a/Math.sqrt(n); f[n]=c;}
+    }
+    // qubit
+    let qg=1,qe=0;
+    if(spec.qubit==='e'){qg=0;qe=1;}
+    else if(spec.qubit==='s'){qg=Math.SQRT1_2;qe=Math.SQRT1_2;}
+    for(let n=0;n<=NMAX;n++){
+      psi[idx(0,n)]=qg*f[n];
+      psi[idx(1,n)]=qe*f[n];
+    }
+    // normalise (coherent truncation safety)
+    const nm=Math.sqrt(this.norm2());
+    for(let i=0;i<psi.length;i++)psi[i]/=nm;
+  }
+  norm2(){let s=0;const p=this.psi;for(let i=0;i<p.length;i++)s+=p[i]*p[i];return s;}
+  applyU(){
+    const psi=this.psi,U=this.prop.U;
+    // block m: (|e,m-1>, |g,m>)
+    for(let m=1;m<=NMAX;m++){
+      const i1=idx(1,m-1), i2=idx(0,m), o=(m-1)*8;
+      const a1r=psi[i1],a1i=psi[i1+1],a2r=psi[i2],a2i=psi[i2+1];
+      psi[i1]  =U[o+0]*a1r-U[o+1]*a1i + U[o+2]*a2r-U[o+3]*a2i;
+      psi[i1+1]=U[o+0]*a1i+U[o+1]*a1r + U[o+2]*a2i+U[o+3]*a2r;
+      psi[i2]  =U[o+4]*a1r-U[o+5]*a1i + U[o+6]*a2r-U[o+7]*a2i;
+      psi[i2+1]=U[o+4]*a1i+U[o+5]*a1r + U[o+6]*a2i+U[o+7]*a2r;
+    }
+    // |g,0> untouched (H=0). Edge |e,NMAX>:
+    const ie=idx(1,NMAX), er=this.prop.edgeRe, ei=this.prop.edgeIm;
+    const xr=psi[ie],xi=psi[ie+1];
+    psi[ie]=er*xr-ei*xi; psi[ie+1]=er*xi+ei*xr;
+  }
+  jump(manual=false){
+    const psi=this.psi;
+    for(let q=0;q<2;q++){
+      for(let n=0;n<NMAX;n++){
+        const j=idx(q,n),k=idx(q,n+1),s=Math.sqrt(n+1);
+        psi[j]=s*psi[k]; psi[j+1]=s*psi[k+1];
+      }
+      const top=idx(q,NMAX); psi[top]=0; psi[top+1]=0;
+    }
+    const nm=Math.sqrt(this.norm2());
+    if(nm>1e-15){for(let i=0;i<psi.length;i++)psi[i]/=nm;}
+    this.clicks.push({t:this.t,manual});
+    this.r=this.rng();
+  }
+  step(){
+    this.applyU();
+    this.t+=DT;
+    this.stepCount++;
+    if(this.p.kappa>0 && this.norm2()<=this.r) this.jump(false);
+    if(this.stepCount%SAMPLE_EVERY===0) this.recordSample();
+  }
+  observables(){
+    const psi=this.psi;let N2=0,En=0,En2=0,Pe=0;
+    for(let n=0;n<=NMAX;n++){
+      const pg=psi[idx(0,n)]**2+psi[idx(0,n)+1]**2;
+      const pe=psi[idx(1,n)]**2+psi[idx(1,n)+1]**2;
+      const pn=pg+pe;
+      N2+=pn; En+=n*pn; En2+=n*n*pn; Pe+=pe;
+    }
+    En/=N2;En2/=N2;Pe/=N2;
+    const varn=Math.max(0,En2-En*En);
+    return {n:En, Q:En>1e-9?(varn-En)/En:0, pe:Pe, norm2:N2};
+  }
+  pn(){
+    const psi=this.psi,out=new Float64Array(NMAX+1);let N2=0;
+    for(let n=0;n<=NMAX;n++){
+      out[n]=psi[idx(0,n)]**2+psi[idx(0,n)+1]**2
+            +psi[idx(1,n)]**2+psi[idx(1,n)+1]**2;
+      N2+=out[n];
+    }
+    for(let n=0;n<=NMAX;n++)out[n]/=N2;
+    return out;
+  }
+  recordSample(){
+    const o=this.observables(),h=this.hist;
+    h.t.push(this.t);h.n.push(o.n);h.pe.push(o.pe);h.norm.push(o.norm2);
+    if(h.t.length>4000){ // decimate: keep every 2nd point
+      for(const k of ['t','n','pe','norm'])h[k]=h[k].filter((_,i)=>i%2===0);
+    }
+  }
+  fork(newSeed){
+    const f=Object.create(Trajectory.prototype);
+    f.p={...this.p};
+    f.rng=mulberry32(newSeed);
+    f.psi=Float64Array.from(this.psi);
+    f.t=this.t;
+    f.clicks=[];
+    f.hist={t:[this.t],n:[],pe:[],norm:[]};
+    const o=this.observables();
+    f.hist.n=[o.n];f.hist.pe=[o.pe];f.hist.norm=[o.norm2];
+    f.stepCount=this.stepCount;
+    f.prop=this.prop; // shared, params identical
+    // conditional waiting-time record: r' uniform on (0, current norm)
+    f.r=f.rng()*this.norm2();
+    return f;
+  }
+}
+
+/* ============================================================  UI STATE */
+const $=id=>document.getElementById(id);
+const state={
+  stage:2,
+  running:false,
+  view:'single',
+  field:'fock', n0:6, a2:9, n1:3, n2:12,
+  qubit:'g',
+  gc:1, delta:0, kappa:0.04,
+  speed:4,
+  seed:20170808,
+  traj:null, branch:null, forkT:null,
+  ens:{traces:[],mean:null,count:0,grid:null,busy:false},
+};
+
+function currentParams(){
+  return {gc:state.gc, delta:state.delta, kappa:state.stage===1?0:state.kappa};
+}
+function currentInit(){
+  return {field:state.field, n0:state.n0, a2:state.a2, n1:state.n1, n2:state.n2, qubit:state.qubit};
+}
+function resetTraj(){
+  state.traj=new Trajectory(currentParams(),currentInit(),state.seed>>>0);
+  state.branch=null; state.forkT=null;
+  state.pnAxisMax=pnAxisMaxFor(state.traj);   // freeze the P(n) n-axis for this run
+  $('leg-fork').style.display='none';
+  drawAll();
+  updateReadouts();
+  writeHash();
+}
+function clearEnsemble(){
+  state.ens={traces:[],mean:null,count:0,grid:null,busy:false};
+  $('ens-count').textContent='0 trajectories';
+  drawEnsemble();
+}
+
+/* ---------- canvas helpers ---------- */
+function ctx2d(cv){
+  const dpr=window.devicePixelRatio||1;
+  // Logical (CSS-pixel) height: capture once. We must NOT re-read the height
+  // attribute after this, because setting cv.height below reflects the scaled
+  // buffer size back into that attribute — reading it again would feed the
+  // dpr scaling into itself and blow the canvas up geometrically every frame.
+  let h=cv._logicalH;
+  if(h==null){ h=cv._logicalH=parseInt(cv.getAttribute('height'))||150; }
+  const w=cv.clientWidth;
+  const bw=Math.round(w*dpr), bh=Math.round(h*dpr);
+  if(cv.width!==bw||cv.height!==bh){ cv.width=bw; cv.height=bh; }
+  cv.style.height=h+'px';   // pin display height so layout can't feed back
+  const c=cv.getContext('2d');
+  c.setTransform(dpr,0,0,dpr,0,0);
+  c.clearRect(0,0,w,h);
+  return [c,w,h];
+}
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+function drawGrid(c,w,h,pad){
+  c.strokeStyle='#1a2333';c.lineWidth=1;
+  c.strokeRect(pad.l+.5,pad.t+.5,w-pad.l-pad.r-1,h-pad.t-pad.b-1);
+}
+
+/* ---------- P(n) bars ---------- */
+// Fix the n-axis extent from the INITIAL distribution and hold it for the run:
+// photons only leave (loss) and the coupling adds at most one, so this window
+// always contains the state. Recomputing it every frame makes the axis breathe
+// as a coherent state's tiny Poisson tail crosses the display threshold.
+function pnAxisMaxFor(traj){
+  const pn=traj.pn(); let hi=0;
+  for(let n=NMAX;n>=0;n--){ if(pn[n]>1e-4){ hi=n; break; } }
+  return Math.min(NMAX, Math.max(12, hi+3));
+}
+function drawPn(){
+  const [c,w,h]=ctx2d($('cv-pn'));
+  const pad={l:34,r:10,t:8,b:24};
+  const t=state.traj; if(!t)return;
+  const pn=t.pn();
+  const nShow=Math.min(NMAX, state.pnAxisMax||12);
+  const pmax=Math.max(0.02,...pn);
+  const bw=(w-pad.l-pad.r)/(nShow+1);
+  drawGrid(c,w,h,pad);
+  // expectation marker
+  const o=t.observables();
+  const xh=pad.l+(o.n+0.5)*bw;
+  c.strokeStyle='#3a465e';c.setLineDash([3,3]);
+  c.beginPath();c.moveTo(xh,pad.t);c.lineTo(xh,h-pad.b);c.stroke();c.setLineDash([]);
+  c.fillStyle=css('--amber');
+  for(let n=0;n<=nShow;n++){
+    const bh=(h-pad.t-pad.b)*(pn[n]/pmax);
+    c.globalAlpha=0.9;
+    c.fillRect(pad.l+n*bw+1,h-pad.b-bh,Math.max(1,bw-2),bh);
+  }
+  c.globalAlpha=1;
+  // axis labels
+  c.fillStyle=css('--muted');c.font='10.5px '+css('--mono');
+  const step=nShow>28?8:(nShow>14?4:2);
+  for(let n=0;n<=nShow;n+=step){
+    c.fillText(String(n),pad.l+n*bw+bw/2-3,h-8);
+  }
+  c.save();c.translate(11,h/2);c.rotate(-Math.PI/2);
+  c.fillText('P(n)',-14,0);c.restore();
+  c.fillText('n',w-pad.r-8,h-8);
+  $('pn-sub').textContent=`— ⟨n̂⟩ = ${o.n.toFixed(2)}`;
+}
+
+/* ---------- survival gauge ---------- */
+function drawGauge(){
+  const [c,w,h]=ctx2d($('cv-gauge'));
+  const t=state.traj;if(!t)return;
+  const closedNow=state.stage===1||state.kappa===0;
+  $('gauge-note').style.display=closedNow?'none':'';
+  if(closedNow){
+    c.fillStyle=css('--muted');c.font='12px '+css('--sans');
+    c.fillText('Closed system — nothing leaks,',12,h/2-8);
+    c.fillText('nothing clicks.',12,h/2+8);
+    return;
+  }
+  const pad={l:10,r:10,t:10,b:20};
+  const bw=w-pad.l-pad.r, bh=h-pad.t-pad.b;
+  const nm=t.norm2(), r=t.r;
+  // tank
+  c.fillStyle='#0c1017';c.fillRect(pad.l,pad.t,bw,bh);
+  c.strokeStyle='#2a3650';c.strokeRect(pad.l+.5,pad.t+.5,bw-1,bh-1);
+  // fill level = norm
+  const lvl=bh*Math.min(1,nm);
+  const grad=c.createLinearGradient(0,pad.t+bh-lvl,0,pad.t+bh);
+  grad.addColorStop(0,'#f2a33c');grad.addColorStop(1,'#8a5a1a');
+  c.fillStyle=grad;c.globalAlpha=.85;
+  c.fillRect(pad.l+2,pad.t+bh-lvl,bw-4,lvl);
+  c.globalAlpha=1;
+  // threshold r
+  const yr=pad.t+bh-bh*r;
+  c.strokeStyle=css('--red');c.lineWidth=2;
+  c.beginPath();c.moveTo(pad.l,yr);c.lineTo(pad.l+bw,yr);c.stroke();c.lineWidth=1;
+  c.fillStyle=css('--red');c.font='10.5px '+css('--mono');
+  c.fillText('r = '+r.toFixed(3),pad.l+6,yr-4<pad.t+10?yr+12:yr-4);
+  c.fillStyle=css('--muted');c.font='10.5px '+css('--mono');
+  c.fillText('⟨ψ|ψ⟩ = '+nm.toFixed(3),pad.l,h-6);
+}
+
+/* ---------- strip charts ---------- */
+// Grow the time axis in discrete windows so the trace doesn't shimmer as it
+// continuously rescales every frame. Shared by all strips + the click record
+// so their x-axes stay in lockstep.
+function axisTEnd(){
+  const a=state.traj?state.traj.t:0;
+  const b=state.branch?state.branch.t:0;
+  const raw=Math.max(a,b);
+  const step=10;                          // window grows in jumps of 10 gt
+  return Math.max(step, Math.ceil(raw/step)*step);
+}
+function stripDraw(cvId, series, color, opts={}){
+  const [c,w,h]=ctx2d($(cvId));
+  const pad={l:38,r:10,t:8,b:20};
+  drawGrid(c,w,h,pad);
+  const t=state.traj;if(!t)return;
+  const tEnd=axisTEnd();
+  const x=v=>pad.l+(w-pad.l-pad.r)*(v/tEnd);
+  let ymax=opts.ymax;
+  if(ymax==null){
+    ymax=1e-9;
+    for(const s of series)for(const v of s.y)if(v>ymax)ymax=v;
+    ymax*=1.15;
+  }
+  const y=v=>h-pad.b-(h-pad.t-pad.b)*Math.min(1,v/ymax);
+  // click markers (main trajectory)
+  if(opts.clicks){
+    for(const cl of t.clicks){
+      c.strokeStyle=cl.manual?css('--green'):css('--red');
+      c.globalAlpha=.5;
+      c.beginPath();c.moveTo(x(cl.t),pad.t);c.lineTo(x(cl.t),h-pad.b);c.stroke();
+    }
+    c.globalAlpha=1;
+  }
+  // fork marker
+  if(state.forkT!=null){
+    c.strokeStyle=css('--violet');c.setLineDash([4,3]);
+    c.beginPath();c.moveTo(x(state.forkT),pad.t);c.lineTo(x(state.forkT),h-pad.b);c.stroke();
+    c.setLineDash([]);
+  }
+  for(const s of series){
+    c.strokeStyle=s.color;c.lineWidth=1.6;c.beginPath();
+    for(let i=0;i<s.t.length;i++){
+      const px=x(s.t[i]),py=y(s.y[i]);
+      i===0?c.moveTo(px,py):c.lineTo(px,py);
+    }
+    c.stroke();c.lineWidth=1;
+  }
+  // axes
+  c.fillStyle=css('--muted');c.font='10.5px '+css('--mono');
+  c.fillText('0',pad.l-4,h-6);
+  c.fillText(tEnd.toFixed(0),w-pad.r-20,h-6);
+  c.fillText('gt',w/2,h-6);
+  c.fillText(opts.ymaxLabel||ymax.toFixed(1),4,pad.t+10);
+  c.fillText('0',10,h-pad.b);
+}
+function drawStrips(){
+  const t=state.traj;if(!t)return;
+  const sN=[{t:t.hist.t,y:t.hist.n,color:css('--amber')}];
+  const sPe=[{t:t.hist.t,y:t.hist.pe,color:css('--cyan')}];
+  if(state.branch){
+    sN.push({t:state.branch.hist.t,y:state.branch.hist.n,color:css('--violet')});
+    sPe.push({t:state.branch.hist.t,y:state.branch.hist.pe,color:css('--violet')});
+  }
+  stripDraw('cv-n',sN,null,{clicks:true});
+  stripDraw('cv-pe',sPe,null,{ymax:1.02,ymaxLabel:'1',clicks:false});
+  drawClicksStrip();
+}
+function drawClicksStrip(){
+  const [c,w,h]=ctx2d($('cv-clicks'));
+  const pad={l:38,r:10,t:6,b:18};
+  drawGrid(c,w,h,pad);
+  const t=state.traj;if(!t)return;
+  const tEnd=axisTEnd();
+  const x=v=>pad.l+(w-pad.l-pad.r)*(v/tEnd);
+  const rows=[{tr:t,y0:pad.t+4,y1:h-pad.b-4,base:css('--red')}];
+  if(state.branch){
+    rows[0].y1=pad.t+(h-pad.t-pad.b)/2-2;
+    rows.push({tr:state.branch,y0:pad.t+(h-pad.t-pad.b)/2+2,y1:h-pad.b-2,base:css('--violet')});
+  }
+  for(const r of rows){
+    for(const cl of r.tr.clicks){
+      c.strokeStyle=cl.manual?css('--green'):r.base;c.lineWidth=1.6;
+      c.beginPath();c.moveTo(x(cl.t),r.y0);c.lineTo(x(cl.t),r.y1);c.stroke();
+    }
+  }
+  c.lineWidth=1;
+  c.fillStyle=css('--muted');c.font='10.5px '+css('--mono');
+  c.fillText('each line = one photon out (green = stolen by hand)',pad.l,h-5);
+}
+
+/* ---------- ensemble ---------- */
+function drawEnsemble(){
+  const [c,w,h]=ctx2d($('cv-ens'));
+  const pad={l:40,r:12,t:10,b:24};
+  drawGrid(c,w,h,pad);
+  const e=state.ens;
+  if(!e.grid){
+    c.fillStyle=css('--muted');c.font='13px '+css('--sans');
+    c.fillText('Add trajectories to build the ensemble. One is a story; a thousand is a master equation.',pad.l+10,h/2);
+    return;
+  }
+  const tEnd=e.grid[e.grid.length-1];
+  let ymax=1e-9;
+  for(const tr of e.traces)for(const v of tr)if(v>ymax)ymax=v;
+  // e.mean holds the running SUM; normalise by count before comparing, or ymax
+  // grows ~count and the plot zooms out as trajectories are added.
+  if(e.mean&&e.count>0)for(const s of e.mean){const v=s/e.count; if(v>ymax)ymax=v;}
+  ymax*=1.15;
+  const x=i=>pad.l+(w-pad.l-pad.r)*(e.grid[i]/tEnd);
+  const y=v=>h-pad.b-(h-pad.t-pad.b)*(v/ymax);
+  c.strokeStyle=css('--amber');c.globalAlpha=.14;
+  for(const tr of e.traces){
+    c.beginPath();
+    for(let i=0;i<tr.length;i++)i===0?c.moveTo(x(i),y(tr[i])):c.lineTo(x(i),y(tr[i]));
+    c.stroke();
+  }
+  c.globalAlpha=1;
+  if(e.mean&&e.count>0){
+    c.strokeStyle='#fff3df';c.lineWidth=2.4;c.beginPath();
+    for(let i=0;i<e.mean.length;i++){
+      const v=e.mean[i]/e.count;
+      i===0?c.moveTo(x(i),y(v)):c.lineTo(x(i),y(v));
+    }
+    c.stroke();c.lineWidth=1;
+  }
+  c.fillStyle=css('--muted');c.font='10.5px '+css('--mono');
+  c.fillText('0',pad.l-4,h-8);c.fillText(tEnd.toFixed(0),w-30,h-8);
+  c.fillText('gt',w/2,h-8);c.fillText(ymax.toFixed(1),4,pad.t+10);
+}
+function addEnsemble(K){
+  const e=state.ens;
+  if(e.busy)return;
+  e.busy=true;
+  const T=60, dt=0.05, sample=4;                 // sample every 0.2 gt
+  const NP=Math.floor(T/(dt*sample))+1;
+  if(!e.grid){e.grid=Array.from({length:NP},(_,i)=>i*dt*sample);e.mean=new Float64Array(NP);}
+  const params=currentParams(),init=currentInit();
+  let done=0;
+  const propCache=buildProp(params,dt);
+  function runOne(){
+    const seed=(Math.random()*2**31)|0;
+    const tr=new Trajectory(params,init,seed);
+    tr.prop=propCache;                            // reuse dt=0.05 propagator
+    const trace=new Float64Array(NP);
+    trace[0]=tr.observables().n;
+    let s=0;
+    for(let i=1;i<NP;i++){
+      for(let k=0;k<sample;k++){
+        tr.applyU();tr.t+=dt;
+        if(params.kappa>0&&tr.norm2()<=tr.r)tr.jump(false);
+      }
+      trace[i]=tr.observables().n;
+    }
+    for(let i=0;i<NP;i++)e.mean[i]+=trace[i];
+    e.count++;
+    if(e.traces.length<40)e.traces.push(trace);
+    else if(Math.random()<0.15)e.traces[(Math.random()*40)|0]=trace;
+  }
+  function chunk(){
+    // If the ensemble was cleared (Clear button or a knob change) since this
+    // batch started, state.ens is a new object: abandon the stale batch.
+    if(state.ens!==e)return;
+    const batch=Math.min(5,K-done);
+    for(let i=0;i<batch;i++)runOne();
+    done+=batch;
+    $('ens-count').textContent=e.count+' trajectories';
+    drawEnsemble();
+    if(done<K)requestAnimationFrame(chunk);
+    else e.busy=false;
+  }
+  requestAnimationFrame(chunk);
+}
+
+/* ---------- readouts + loop ---------- */
+function updateReadouts(){
+  const t=state.traj;if(!t)return;
+  const o=t.observables();
+  $('r-t').textContent=t.t.toFixed(1);
+  $('r-n').textContent=o.n.toFixed(2);
+  $('r-q').textContent=(o.Q>=0?'+':'')+o.Q.toFixed(2);
+  $('r-pe').textContent=o.pe.toFixed(2);
+  $('r-clicks').textContent=String(t.clicks.length);
+}
+function drawAll(){drawPn();drawGauge();drawStrips();}
+let rafId=null;
+function loop(){
+  if(!state.running)return;
+  for(let k=0;k<state.speed;k++){
+    state.traj.step();
+    if(state.branch)state.branch.step();
+  }
+  drawAll();updateReadouts();
+  rafId=requestAnimationFrame(loop);
+}
+function setRunning(v){
+  state.running=v;
+  $('btn-run').textContent=v?'Pause':'Run';
+  $('btn-run').classList.toggle('running',v);
+  if(v)rafId=requestAnimationFrame(loop);
+  else if(rafId)cancelAnimationFrame(rafId);
+}
+
+/* ---------- controls wiring ---------- */
+function segWire(segId,attr,cb){
+  const seg=$(segId);
+  seg.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+    seg.querySelectorAll('button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');cb(b.dataset[attr]);
+  }));
+}
+function segSet(segId,attr,val){
+  $(segId).querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset[attr]===val));
+}
+function fieldKnobs(){
+  $('knob-n0').style.display=state.field==='fock'?'':'none';
+  $('knob-a2').style.display=state.field==='coh'?'':'none';
+  $('knob-sup').style.display=state.field==='sup'?'':'none';
+}
+function paramChanged(){setRunning(false);clearEnsembleIfStale();resetTraj();}
+function clearEnsembleIfStale(){if(state.ens.count>0)clearEnsemble();}
+
+segWire('seg-field','f',v=>{state.field=v;fieldKnobs();paramChanged();});
+segWire('seg-qubit','q',v=>{state.qubit=v;paramChanged();});
+
+function knobWire(id,vid,fmt,key,after){
+  $(id).addEventListener('input',e=>{
+    const v=parseFloat(e.target.value);
+    state[key]=v;$(vid).textContent=fmt(v);
+    if(after)after();else paramChanged();
+  });
+}
+knobWire('k-n0','v-n0',v=>String(v),'n0');
+knobWire('k-a2','v-a2',v=>String(v),'a2');
+$('k-n1').addEventListener('input',e=>{state.n1=parseInt(e.target.value);$('v-sup').textContent=state.n1+' , '+state.n2;paramChanged();});
+$('k-n2').addEventListener('input',e=>{state.n2=parseInt(e.target.value);$('v-sup').textContent=state.n1+' , '+state.n2;paramChanged();});
+knobWire('k-gc','v-gc',v=>v.toFixed(2)+' g₀','gc');
+knobWire('k-delta','v-delta',v=>v.toFixed(1)+' g₀','delta');
+knobWire('k-kappa','v-kappa',v=>v.toFixed(3)+' g₀','kappa');
+knobWire('k-speed','v-speed',v=>(v/4)+'×','speed',()=>{});
+
+$('btn-run').addEventListener('click',()=>setRunning(!state.running));
+$('btn-step').addEventListener('click',()=>{setRunning(false);state.traj.step();if(state.branch)state.branch.step();drawAll();updateReadouts();});
+$('btn-reset').addEventListener('click',()=>{setRunning(false);resetTraj();});
+$('btn-reroll').addEventListener('click',()=>{state.seed=(Math.random()*2**31)|0;$('seed').value=String(state.seed);paramChanged();});
+$('seed').addEventListener('change',e=>{state.seed=parseInt(e.target.value)||0;paramChanged();});
+
+$('btn-steal').addEventListener('click',()=>{
+  const t=state.traj,o=t.observables();
+  if(o.n<1e-3)return; // nothing to steal
+  t.jump(true);
+  // reset waiting time from a fresh record
+  t.r=t.rng();
+  if(state.branch){/* branch untouched — that's the point of comparison */}
+  drawAll();updateReadouts();
+});
+$('btn-fork').addEventListener('click',()=>{
+  state.branch=state.traj.fork(((state.seed>>>0)^0x9e3779b9)+state.traj.stepCount|0);
+  state.forkT=state.traj.t;
+  $('leg-fork').style.display='';
+  if(!state.running)setRunning(true);
+});
+
+/* ---------- views + stages ---------- */
+$('vt-single').addEventListener('click',()=>setView('single'));
+$('vt-ens').addEventListener('click',()=>setView('ens'));
+function setView(v){
+  state.view=v;
+  $('vt-single').classList.toggle('on',v==='single');
+  $('vt-ens').classList.toggle('on',v==='ens');
+  $('view-single').style.display=v==='single'?'':'none';
+  $('view-ens').style.display=v==='ens'?'':'none';
+  $('view-title').textContent=v==='single'?'Single trajectory':'Ensemble';
+  // Run/Step drive the single trajectory; disable them while it is hidden.
+  $('btn-run').disabled=v==='ens';
+  $('btn-step').disabled=v==='ens';
+  if(v==='ens'){setRunning(false);drawEnsemble();}
+  else {drawAll();updateReadouts();}   // canvases may have been sized while hidden
+  writeHash();
+}
+$('ens-1').addEventListener('click',()=>addEnsemble(1));
+$('ens-10').addEventListener('click',()=>addEnsemble(10));
+$('ens-100').addEventListener('click',()=>addEnsemble(100));
+$('ens-clear').addEventListener('click',clearEnsemble);
+
+$('tab-s1').addEventListener('click',()=>setStage(1));
+$('tab-s2').addEventListener('click',()=>setStage(2));
+function setStage(s){
+  state.stage=s;
+  $('tab-s1').classList.toggle('active',s===1);
+  $('tab-s2').classList.toggle('active',s===2);
+  const closed=s===1;
+  $('k-kappa').disabled=closed;
+  $('card-actions').style.display=closed?'none':'';
+  $('card-clicks').style.display=closed?'none':'';
+  $('viewtabs').style.display=closed?'none':'flex';
+  $('note-kappa').textContent=closed
+    ?'Stage 1 seals the cavity: κ is pinned to zero. Pure Jaynes–Cummings dynamics.'
+    :'Photon energy decays at 2κ. Change any knob and the run restarts.';
+  const banner=$('stage-banner');
+  if(closed){
+    banner.classList.add('show');
+    banner.innerHTML='<b>Closed system.</b> No loss, no detector, no randomness — every run is identical. '
+      +'Watch the qubit and field trade a quantum back and forth, and how a coherent field scrambles then revives the Rabi oscillation. '
+      +'When you are ready, open the cavity in Stage 2.';
+  } else banner.classList.remove('show');
+  if(state.view==='ens')setView('single');
+  paramChanged();
+}
+
+/* ---------- drawers ---------- */
+function drawerWire(btnId,drawerId){
+  $(btnId).addEventListener('click',()=>{
+    const d=$(drawerId),open=!d.classList.contains('open');
+    document.querySelectorAll('.drawer').forEach(x=>x.classList.remove('open'));
+    document.querySelectorAll('.toplinks button').forEach(x=>x.setAttribute('aria-expanded','false'));
+    if(open){d.classList.add('open');$(btnId).setAttribute('aria-expanded','true');}
+  });
+}
+drawerWire('btn-physics','drawer-physics');
+drawerWire('btn-exps','drawer-exps');
+
+/* ---------- guided experiments ---------- */
+const EXPERIMENTS=[
+{stage:1,title:'Something from nothing',
+ q:'Qubit excited, cavity empty: |e⟩⊗|0⟩. <em>Predict:</em> with zero photons in the cavity, does anything happen at all?',
+ disc:'The vacuum Rabi oscillation: P(e) swings fully to zero and back with period π in gt. The qubit emits into — and reabsorbs from — the vacuum. The "1" in the √(n+1) coupling is spontaneous emission, made reversible by the cavity.',
+ cfg:{stage:1,field:'fock',n0:0,qubit:'e',gc:1,delta:0}},
+{stage:1,title:'The quantum ladder',
+ q:'Run |e⟩⊗|0⟩, note the oscillation period of P(e). Now set the field to |3⟩. <em>Predict:</em> the new period, as a fraction of the old one.',
+ disc:'Exactly half. The Rabi frequency between |e,n⟩ and |g,n+1⟩ is 2g√(n+1): √1 for n=0, √4=2 for n=3. That √(n+1) is field quantisation showing up in a dynamical rate — a classical field of fixed amplitude cannot do this.',
+ cfg:{stage:1,field:'fock',n0:3,qubit:'e',gc:1,delta:0}},
+{stage:1,title:'Collapse and revival',
+ q:'Field coherent with |α|² = 9, qubit |e⟩, and let it run to gt ≈ 40. <em>Predict:</em> P(e) at long times — steady oscillation, decay to ½, or something stranger?',
+ disc:'The oscillation collapses (many √(n+1) frequencies dephase) — then <b>revives</b> near gt ≈ 2π√9 ≈ 19, because the frequencies are discrete and partially rephase. A continuous field distribution could collapse; only a quantised one can revive. This was a smoking gun for field quantisation.',
+ cfg:{stage:1,field:'coh',a2:9,qubit:'e',gc:1,delta:0}},
+{stage:2,title:'Steal a photon',
+ q:'Decouple the qubit (g = 0), κ = 0, field in Fock |6⟩. Press <em>Steal a photon</em> and watch P(n). Reset, switch to coherent |α|² = 6, steal again. <em>Predict:</em> which distribution changes?',
+ disc:'The Fock state shifts down: |6⟩→|5⟩, exactly one photon poorer. The coherent state does not change at all — it is an eigenstate of â, so removing a photon leaves it identical. Losing a photon from a laser beam tells you nothing; losing one from a Fock state changes everything. This asymmetry is the deepest fact on this page.',
+ cfg:{stage:2,field:'fock',n0:6,qubit:'g',gc:0,delta:0,kappa:0}},
+{stage:2,title:'The staircase and the slide',
+ q:'g = 0, κ = 0.05, field Fock |9⟩. Run and watch ⟨n̂⟩. Then reset with coherent |α|² = 9. <em>Predict:</em> how does each ⟨n̂⟩ trace respond to the clicks?',
+ disc:'Fock: a staircase — flat between clicks (no photon detected = no news for a definite n), dropping by exactly 1 at each click. Coherent: a smooth exponential slide that ignores the clicks entirely — the decay happens in the <b>silences</b>, via the no-click evolution, while each click changes nothing. Same master equation, opposite stories. Bonus: try the |3⟩+|12⟩ superposition and watch ⟨n̂⟩ drift down <em>between</em> clicks and jump <em>up</em> at them.',
+ cfg:{stage:2,field:'fock',n0:9,qubit:'g',gc:0,delta:0,kappa:0.05}},
+{stage:2,title:'One story, then a thousand',
+ q:'Keep g = 0, κ = 0.05, Fock |9⟩. Switch to the Ensemble view. Add 1 trajectory, then 10, then 100. <em>Predict:</em> what curve does the mean approach, and why is no single trajectory anywhere near it?',
+ disc:'The mean converges to the smooth exponential ⟨n̂⟩ = 9e^{−2κt} — the master-equation result — even though every individual run is a staircase that never once follows it. The density operator describes the ensemble; the trajectory describes what one detector actually saw. Both are true. Neither is the other.',
+ cfg:{stage:2,field:'fock',n0:9,qubit:'g',gc:0,delta:0,kappa:0.05,view:'ens'}},
+];
+function applyCfg(cfg){
+  setStage(cfg.stage);
+  state.field=cfg.field;segSet('seg-field','f',cfg.field);fieldKnobs();
+  if(cfg.n0!=null){state.n0=cfg.n0;$('k-n0').value=cfg.n0;$('v-n0').textContent=cfg.n0;}
+  if(cfg.a2!=null){state.a2=cfg.a2;$('k-a2').value=cfg.a2;$('v-a2').textContent=cfg.a2;}
+  state.qubit=cfg.qubit;segSet('seg-qubit','q',cfg.qubit);
+  state.gc=cfg.gc;$('k-gc').value=cfg.gc;$('v-gc').textContent=cfg.gc.toFixed(2)+' g₀';
+  state.delta=cfg.delta;$('k-delta').value=cfg.delta;$('v-delta').textContent=cfg.delta.toFixed(1)+' g₀';
+  if(cfg.kappa!=null){state.kappa=cfg.kappa;$('k-kappa').value=cfg.kappa;$('v-kappa').textContent=cfg.kappa.toFixed(3)+' g₀';}
+  clearEnsemble();
+  resetTraj();
+  if(cfg.view==='ens')setView('ens');else setView(state.stage===1?'single':'single');
+  document.querySelectorAll('.drawer').forEach(x=>x.classList.remove('open'));
+  document.querySelectorAll('.toplinks button').forEach(x=>x.setAttribute('aria-expanded','false'));
+  if(cfg.view!=='ens')setRunning(true);
+}
+(function buildExpCards(){
+  const grid=$('exp-grid');
+  EXPERIMENTS.forEach((ex,i)=>{
+    const card=document.createElement('div');card.className='exp-card';
+    card.innerHTML=`<span class="tag">STAGE ${ex.stage} · EXPERIMENT ${i+1}</span>
+      <h3>${ex.title}</h3><p class="q">${ex.q}</p>
+      <p class="discussion">${ex.disc}</p>
+      <div class="row"><button class="setup">Set it up</button>
+      <button class="reveal">Discussion</button></div>`;
+    card.querySelector('.setup').addEventListener('click',()=>applyCfg(ex.cfg));
+    card.querySelector('.reveal').addEventListener('click',()=>card.classList.toggle('revealed'));
+    grid.appendChild(card);
+  });
+})();
+
+/* ---------- shareable links ----------
+   The whole setup lives in the URL after '#', e.g.
+   #stage=2&field=fock&n=6&qubit=g&g=1&delta=0&kappa=0.04&seed=20170808
+   The '#' part works on GitHub Pages and from a file opened on disk.
+   replaceState updates the address bar without adding history entries. */
+function writeHash(){
+  const p=new URLSearchParams();
+  p.set('stage',state.stage);
+  p.set('field',state.field);
+  if(state.field==='fock')p.set('n',state.n0);
+  if(state.field==='coh')p.set('a2',state.a2);
+  if(state.field==='sup'){p.set('n1',state.n1);p.set('n2',state.n2);}
+  p.set('qubit',state.qubit);
+  p.set('g',state.gc);
+  p.set('delta',state.delta);
+  if(state.stage===2)p.set('kappa',state.kappa);
+  p.set('seed',state.seed);
+  if(state.view==='ens')p.set('view','ens');
+  history.replaceState(null,'','#'+p.toString());
+}
+function syncControls(){   // push state into every control and its label
+  segSet('seg-field','f',state.field); segSet('seg-qubit','q',state.qubit); fieldKnobs();
+  $('k-n0').value=state.n0; $('v-n0').textContent=state.n0;
+  $('k-a2').value=state.a2; $('v-a2').textContent=state.a2;
+  $('k-n1').value=state.n1; $('k-n2').value=state.n2; $('v-sup').textContent=state.n1+' , '+state.n2;
+  $('k-gc').value=state.gc; $('v-gc').textContent=state.gc.toFixed(2)+' g₀';
+  $('k-delta').value=state.delta; $('v-delta').textContent=state.delta.toFixed(1)+' g₀';
+  $('k-kappa').value=state.kappa; $('v-kappa').textContent=state.kappa.toFixed(3)+' g₀';
+  $('seed').value=String(state.seed);
+}
+// Read the hash and apply it. Returns false if there is nothing to read.
+// Unknown or out-of-range values are ignored or clamped by the sliders.
+function applyHash(){
+  const h=new URLSearchParams(location.hash.slice(1));
+  if(![...h.keys()].length)return false;
+  setRunning(false);
+  const f=h.get('field'); if(['fock','coh','sup'].includes(f))state.field=f;
+  const q=h.get('qubit'); if(['g','e','s'].includes(q))state.qubit=q;
+  // Let the slider clamp to its min/max and snap to its step, then read back.
+  const num=(key,inputId,stateKey)=>{
+    if(!h.has(key))return;
+    const v=Number(h.get(key)); if(!Number.isFinite(v))return;
+    const el=$(inputId); el.value=String(v); state[stateKey]=parseFloat(el.value);
+  };
+  num('n','k-n0','n0'); num('a2','k-a2','a2'); num('n1','k-n1','n1'); num('n2','k-n2','n2');
+  num('g','k-gc','gc'); num('delta','k-delta','delta'); num('kappa','k-kappa','kappa');
+  if(h.has('seed')){const s=parseInt(h.get('seed')); if(Number.isFinite(s))state.seed=s;}
+  syncControls();
+  state.view='single';
+  setStage(h.get('stage')==='1'?1:2);
+  // Stage 1 has no ensemble view (nothing random to average over).
+  setView(h.get('view')==='ens'&&state.stage===2?'ens':'single');
+  return true;
+}
+window.addEventListener('hashchange',applyHash);   // a pasted link in the same tab
+$('btn-link').addEventListener('click',async()=>{
+  const btn=$('btn-link'), url=location.href;
+  try{ await navigator.clipboard.writeText(url); btn.textContent='Copied'; }
+  catch(_){ window.prompt('Copy this link:',url); }
+  setTimeout(()=>{btn.textContent='Copy link';},1500);
+});
+
+/* ---------- boot ---------- */
+// Only redraw the visible view: a hidden canvas has zero width and would be
+// resized to nothing.
+window.addEventListener('resize',()=>{if(state.view==='ens')drawEnsemble();else drawAll();});
+if(!applyHash()){ setStage(2); setView('single'); }
+</script>
+</body>
+</html>

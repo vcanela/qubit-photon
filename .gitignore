@@ -1,0 +1,7 @@
+# Thesis: University of Auckland copyright conditions restrict redistribution
+*.pdf
+
+# Local Claude Code settings
+.claude/
+
+.DS_Store
