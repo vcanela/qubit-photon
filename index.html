@@ -133,6 +133,7 @@ canvas{display:block;width:100%;border-radius:8px;background:#0c1017}
 .viewtabs button.on{color:var(--ink);border-color:var(--amber)}
 #ensemble-controls{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 #ensemble-controls button{background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:6px 12px;font-size:12.5px}
+#ensemble-controls button.on{border-color:var(--green);color:var(--green)}
 #ensemble-controls .count{font-family:var(--mono);color:var(--amber);font-size:13px;margin-left:6px}
 #stage-banner{display:none;background:#1d2740;border:1px solid #33436b;color:#b9c6e2;border-radius:10px;
   padding:10px 14px;font-size:13px}
@@ -333,10 +334,18 @@ footer a{color:var(--muted)}
           <button id="ens-10">+10</button>
           <button id="ens-100">+100</button>
           <button id="ens-clear">Clear</button>
+          <button id="ens-theory" aria-pressed="false" data-t="ens-theory">Show master equation</button>
           <span class="count" id="ens-count">0 trajectories</span>
           <span style="font-size:12px;color:var(--muted)" id="ens-note" data-t="ens-note">Uses the current knobs and initial state. The bold line is the mean — watch it smooth out as N grows.</span>
         </div>
-        <canvas id="cv-ens" height="340"></canvas>
+        <canvas id="cv-ens" height="270"></canvas>
+        <h2 style="margin-top:14px" data-t="ens-pe-title">Ensemble — P(e) of individual trajectories, and their running mean</h2>
+        <canvas id="cv-ens-pe" height="140"></canvas>
+        <div class="legend" style="margin-top:10px;display:flex;gap:16px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);font-family:var(--mono)">
+          <span><i style="background:var(--amber);opacity:.5"></i><span data-t="ens-leg-run">one trajectory</span></span>
+          <span><i style="background:#fff3df"></i><span data-t="ens-leg-mean">ensemble mean</span></span>
+          <span id="ens-leg-theory" style="display:none"><i style="background:var(--green)"></i><span data-t="ens-leg-theory">master equation (green band)</span></span>
+        </div>
       </div>
     </div>
   </section>
@@ -345,7 +354,8 @@ footer a{color:var(--muted)}
 <footer>
   Built by V. S. C. Canela with Claude · physics per Carmichael's quantum trajectory theory · related reading:
   Canela &amp; Carmichael, <i>Phys. Rev. Lett.</i> <b>124</b>, 063604 (2020).
-  Exact dressed-state propagation — no integrator, no timestep error.
+  Trajectories: exact dressed-state propagation with exact click times, no timestep error.
+  Theory curves: the master equation, integrated by RK4.
 </footer>
 
 <script>
@@ -459,8 +469,8 @@ class Trajectory{
     for(let i=0;i<psi.length;i++)psi[i]/=nm;
   }
   norm2(){let s=0;const p=this.psi;for(let i=0;i<p.length;i++)s+=p[i]*p[i];return s;}
-  applyU(){
-    const psi=this.psi,U=this.prop.U;
+  applyU(psi=this.psi, prop=this.prop){
+    const U=prop.U;
     // block m: (|e,m-1>, |g,m>)
     for(let m=1;m<=NMAX;m++){
       const i1=idx(1,m-1), i2=idx(0,m), o=(m-1)*8;
@@ -471,7 +481,7 @@ class Trajectory{
       psi[i2+1]=U[o+4]*a1i+U[o+5]*a1r + U[o+6]*a2i+U[o+7]*a2r;
     }
     // |g,0> untouched (H=0). Edge |e,NMAX>:
-    const ie=idx(1,NMAX), er=this.prop.edgeRe, ei=this.prop.edgeIm;
+    const ie=idx(1,NMAX), er=prop.edgeRe, ei=prop.edgeIm;
     const xr=psi[ie],xi=psi[ie+1];
     psi[ie]=er*xr-ei*xi; psi[ie+1]=er*xi+ei*xr;
   }
@@ -489,11 +499,37 @@ class Trajectory{
     this.clicks.push({t:this.t,manual});
     this.r=this.rng();
   }
+  /* Evolve for a time dt, clicking at the EXACT moment the norm falls to r.
+     The no-click norm only ever decreases, so if it has dropped below r by
+     the end of the interval, the crossing time can be found by bisection:
+     the propagator is exact for any duration, so we can re-evolve from the
+     start of the interval to any trial time. After a click the rest of the
+     interval is evolved the same way, so several clicks can share one step.
+     prop: optional cached propagator for exactly dt. */
+  evolve(dt, prop){
+    let left=dt;
+    if(!(this.p.kappa>0)){ this.applyU(this.psi, prop||buildProp(this.p,dt)); this.t+=dt; return; }
+    const psi0=new Float64Array(this.psi.length), trial=new Float64Array(this.psi.length);
+    while(left>1e-12){
+      psi0.set(this.psi);
+      this.applyU(this.psi, prop||buildProp(this.p,left));
+      if(this.norm2()>this.r){ this.t+=left; return; }
+      let lo=0, hi=left;                 // norm(lo) > r >= norm(hi)
+      while(hi-lo>1e-7){
+        const mid=(lo+hi)/2;
+        trial.set(psi0); this.applyU(trial, buildProp(this.p,mid));
+        let s=0; for(let i=0;i<trial.length;i++)s+=trial[i]*trial[i];
+        if(s>this.r)lo=mid; else hi=mid;
+      }
+      this.psi.set(psi0); this.applyU(this.psi, buildProp(this.p,hi));
+      this.t+=hi; this.jump(false);
+      left-=hi; prop=null;               // remainder needs its own propagator
+      if(this.norm2()<1e-20){ this.t+=left; return; }   // nothing left to click (guard)
+    }
+  }
   step(){
-    this.applyU();
-    this.t+=DT;
+    this.evolve(DT, this.prop);
     this.stepCount++;
-    if(this.p.kappa>0 && this.norm2()<=this.r) this.jump(false);
     if(this.stepCount%SAMPLE_EVERY===0) this.recordSample();
   }
   observables(){
@@ -543,6 +579,66 @@ class Trajectory{
   }
 }
 
+/* ============================================================
+   MASTER EQUATION — the ensemble average, computed directly.
+     dρ/dt = −i[H,ρ] + κ(2aρa† − a†aρ − ρa†a)
+   ⟨n̂⟩ and P(e) commute with the excitation number, so they only need the
+   blocks of ρ WITHIN each manifold N = {|e,N−1⟩, |g,N⟩}. Under this master
+   equation those blocks only feed one another (loss moves block N+1 into
+   block N), so we evolve 57 Hermitian 2×2 blocks instead of the full ρ.
+   Block N is [[a, c],[c*, b]]: a = P(e,N−1), b = P(g,N), c = coherence.
+   N = 0 is just |g,0⟩ (b only). Integrated with RK4, step 0.01 gt.
+   Returns {t, n, pe} sampled every sampleDt up to tEnd.
+   ============================================================ */
+function masterEquation(p, init, tEnd, sampleDt){
+  const M=NMAX;                                  // manifolds 0..M
+  const tr=new Trajectory(p,init,1), psi=tr.psi;  // reuse the initial-state builder
+  // state vector: for N: [a,b,cr,ci] at 4N
+  let y=new Float64Array(4*(M+1));
+  const amp=(q,n)=>[psi[idx(q,n)],psi[idx(q,n)+1]];
+  y[1]=amp(0,0)[0]**2+amp(0,0)[1]**2;            // N=0: |g,0⟩
+  for(let N=1;N<=M;N++){
+    const [er,ei]=amp(1,N-1), [gr,gi]=amp(0,N);
+    y[4*N]=er*er+ei*ei; y[4*N+1]=gr*gr+gi*gi;
+    y[4*N+2]=er*gr+ei*gi; y[4*N+3]=ei*gr-er*gi;  // c = ψe·conj(ψg)
+  }
+  const k=p.kappa, D=p.delta;
+  function rhs(y,out){
+    out.fill(0);
+    out[1]=2*k*y[4+1];                           // |g,0⟩ fed by |g,1⟩
+    for(let N=1;N<=M;N++){
+      const o=4*N, a=y[o], b=y[o+1], cr=y[o+2], ci=y[o+3];
+      const h12=p.gc*Math.sqrt(N), dh=D;         // H_N = [[Δ, g√N],[g√N, 0]]
+      let da=-2*h12*ci - 2*k*(N-1)*a;
+      let db= 2*h12*ci - 2*k*N*b;
+      let dcr= dh*ci - k*(2*N-1)*cr;
+      let dci=-dh*cr - h12*(b-a) - k*(2*N-1)*ci;
+      if(N<M){                                   // gain from block N+1 via a
+        const q=o+4, s=Math.sqrt(N*(N+1));
+        da+=2*k*N*y[q]; db+=2*k*(N+1)*y[q+1];
+        dcr+=2*k*s*y[q+2]; dci+=2*k*s*y[q+3];
+      }
+      out[o]=da; out[o+1]=db; out[o+2]=dcr; out[o+3]=dci;
+    }
+  }
+  const obs=y=>{let n=0,pe=0;for(let N=1;N<=M;N++){n+=(N-1)*y[4*N]+N*y[4*N+1];pe+=y[4*N];}return [n,pe];};
+  const h=0.01, sub=Math.max(1,Math.round(sampleDt/h)), NP=Math.floor(tEnd/sampleDt+1e-9)+1;
+  const out={t:new Float64Array(NP),n:new Float64Array(NP),pe:new Float64Array(NP)};
+  const k1=new Float64Array(y.length),k2=new Float64Array(y.length),k3=new Float64Array(y.length),k4=new Float64Array(y.length),tmp=new Float64Array(y.length);
+  for(let i=0;i<NP;i++){
+    const [n,pe]=obs(y); out.t[i]=i*sampleDt; out.n[i]=n; out.pe[i]=pe;
+    if(i===NP-1)break;
+    for(let s=0;s<sub;s++){
+      rhs(y,k1);
+      for(let j=0;j<y.length;j++)tmp[j]=y[j]+h/2*k1[j]; rhs(tmp,k2);
+      for(let j=0;j<y.length;j++)tmp[j]=y[j]+h/2*k2[j]; rhs(tmp,k3);
+      for(let j=0;j<y.length;j++)tmp[j]=y[j]+h*k3[j];   rhs(tmp,k4);
+      for(let j=0;j<y.length;j++)y[j]+=h/6*(k1[j]+2*k2[j]+2*k3[j]+k4[j]);
+    }
+  }
+  return out;
+}
+
 /* ============================================================  UI STATE */
 const $=id=>document.getElementById(id);
 const state={
@@ -555,7 +651,8 @@ const state={
   speed:4,
   seed:20170808,
   traj:null, branch:null, forkT:null,
-  ens:{traces:[],mean:null,count:0,grid:null,busy:false},
+  ens:null,            // set by newEnsemble() at boot
+  showTheory:false,
   level:'physics',
 };
 
@@ -637,6 +734,12 @@ const TEXT={
   'ens-title':  {explore:'Many runs: each faint line is one run, the bold line is their average',
                  physics:'Ensemble: ⟨n⟩ for individual trajectories, and their mean'},
   'ens-1':      {explore:'+1 run'},
+  'ens-theory': {explore:'Show theory', physics:'Show theory curve'},
+  'ens-pe-title':{explore:'Chance the atom has high energy: each run, and the average',
+                 physics:'Ensemble: P(e) for individual trajectories, and their mean'},
+  'ens-leg-run':{explore:'one run'},
+  'ens-leg-mean':{explore:'average of the runs', physics:'mean of the trajectories'},
+  'ens-leg-theory':{explore:'what theory predicts (green band)', physics:'standard theory: master equation (green band)'},
   'ensCount':   {explore:'{v} runs', research:'{v} trajectories'},
   'ens-note':   {explore:'Uses the current settings. Watch the average smooth out as you add more runs.',
                  physics:'Uses the current settings. The bold line is the mean: watch it smooth out as N grows.'},
@@ -707,9 +810,10 @@ function resetTraj(){
   writeHash();
 }
 function clearEnsemble(){
-  state.ens={traces:[],mean:null,count:0,grid:null,busy:false};
+  state.ens=newEnsemble();              // also drops the cached theory curve
   $('ens-count').textContent=T('ensCount',0);
-  drawEnsemble();
+  if(state.view==='ens')drawEnsemble(); // hidden canvases are redrawn by setView
+  writeHash();
 }
 
 /* ---------- canvas helpers ---------- */
@@ -906,73 +1010,90 @@ function drawClicksStrip(){
   c.fillText(T('detCaption'),pad.l,h-5);
 }
 
-/* ---------- ensemble ---------- */
-function drawEnsemble(){
-  const [c,w,h]=ctx2d($('cv-ens'));
+/* ---------- ensemble ----------
+   Every trajectory runs to ENS_T on a fixed grid. We keep running SUMS of
+   ⟨n̂⟩ and P(e) (divide by count to get the mean) and the first ENS_SHOW
+   traces for display. Trajectory k uses a seed derived from the main seed
+   and k, so the same seed and settings always give the same ensemble. */
+const ENS_T=60, ENS_DT=0.05, ENS_SAMPLE=4, ENS_SHOW=40;    // sample every 0.2 gt
+const ENS_NP=Math.floor(ENS_T/(ENS_DT*ENS_SAMPLE))+1;
+const ENS_GRID=Float64Array.from({length:ENS_NP},(_,i)=>i*ENS_DT*ENS_SAMPLE);
+function newEnsemble(){
+  return {nTr:[],peTr:[],nSum:new Float64Array(ENS_NP),peSum:new Float64Array(ENS_NP),
+          count:0,busy:false,theory:null};
+}
+function ensSeed(k){   // a well-mixed 32-bit seed for trajectory k
+  let h=Math.imul((state.seed>>>0)^0x9E3779B9,0x85EBCA6B)^Math.imul(k+1,0xC2B2AE35);
+  h^=h>>>16; h=Math.imul(h,0x27D4EB2F); h^=h>>>15;
+  return h>>>0;
+}
+// The master-equation curves, computed once per ensemble (settings fixed).
+function ensTheory(){
+  const e=state.ens;
+  if(!e.theory)e.theory=masterEquation(currentParams(),currentInit(),ENS_T,ENS_DT*ENS_SAMPLE);
+  return e.theory;
+}
+// One ensemble panel: faint individual traces, bold mean, theory band.
+function drawEnsPanel(cvId, traces, sum, theory, color, fixedMax){
+  const [c,w,h]=ctx2d($(cvId));
   const pad={l:40,r:12,t:10,b:24};
   drawGrid(c,w,h,pad);
   const e=state.ens;
-  if(!e.grid){
+  let ymax=fixedMax;
+  if(ymax==null){
+    ymax=1e-9;
+    for(const tr of traces)for(const v of tr)if(v>ymax)ymax=v;
+    if(e.count>0)for(const s of sum){const v=s/e.count; if(v>ymax)ymax=v;}
+    if(theory)for(const v of theory)if(v>ymax)ymax=v;
+    ymax*=1.15;
+  }
+  const x=i=>pad.l+(w-pad.l-pad.r)*(ENS_GRID[i]/ENS_T);
+  const y=v=>h-pad.b-(h-pad.t-pad.b)*Math.min(1,v/ymax);
+  const line=(arr,scale=1)=>{c.beginPath();for(let i=0;i<arr.length;i++){const py=y(arr[i]*scale);i===0?c.moveTo(x(i),py):c.lineTo(x(i),py);}c.stroke();};
+  c.strokeStyle=color;c.globalAlpha=.14;
+  for(const tr of traces)line(tr);
+  c.globalAlpha=1;
+  // Theory as a wide translucent band UNDER the mean: when they agree, the
+  // white mean visibly runs inside the green band.
+  if(theory){c.strokeStyle=css('--green');c.globalAlpha=.38;c.lineWidth=7;c.lineJoin='round';line(theory);c.globalAlpha=1;c.lineWidth=1;}
+  if(e.count>0){c.strokeStyle='#fff3df';c.lineWidth=2.4;line(sum,1/e.count);c.lineWidth=1;}
+  c.fillStyle=css('--muted');c.font='10.5px '+css('--mono');
+  c.fillText('0',pad.l-4,h-8);c.fillText(String(ENS_T),w-30,h-8);
+  c.fillText(T('axisT'),w/2,h-8);
+  c.fillText(fixedMax!=null?'1':ymax.toFixed(1),4,pad.t+10);
+  return [c,w,h,pad];
+}
+function drawEnsemble(){
+  const e=state.ens, th=state.showTheory?ensTheory():null;
+  const [c,w,h,pad]=drawEnsPanel('cv-ens',e.nTr,e.nSum,th&&th.n,css('--amber'));
+  drawEnsPanel('cv-ens-pe',e.peTr,e.peSum,th&&th.pe,css('--cyan'),1.02);
+  if(e.count===0&&!th){
     c.fillStyle=css('--muted');c.font='13px '+css('--sans');
     c.fillText(T('ensEmpty'),pad.l+10,h/2);
-    return;
   }
-  const tEnd=e.grid[e.grid.length-1];
-  let ymax=1e-9;
-  for(const tr of e.traces)for(const v of tr)if(v>ymax)ymax=v;
-  // e.mean holds the running SUM; normalise by count before comparing, or ymax
-  // grows ~count and the plot zooms out as trajectories are added.
-  if(e.mean&&e.count>0)for(const s of e.mean){const v=s/e.count; if(v>ymax)ymax=v;}
-  ymax*=1.15;
-  const x=i=>pad.l+(w-pad.l-pad.r)*(e.grid[i]/tEnd);
-  const y=v=>h-pad.b-(h-pad.t-pad.b)*(v/ymax);
-  c.strokeStyle=css('--amber');c.globalAlpha=.14;
-  for(const tr of e.traces){
-    c.beginPath();
-    for(let i=0;i<tr.length;i++)i===0?c.moveTo(x(i),y(tr[i])):c.lineTo(x(i),y(tr[i]));
-    c.stroke();
-  }
-  c.globalAlpha=1;
-  if(e.mean&&e.count>0){
-    c.strokeStyle='#fff3df';c.lineWidth=2.4;c.beginPath();
-    for(let i=0;i<e.mean.length;i++){
-      const v=e.mean[i]/e.count;
-      i===0?c.moveTo(x(i),y(v)):c.lineTo(x(i),y(v));
-    }
-    c.stroke();c.lineWidth=1;
-  }
-  c.fillStyle=css('--muted');c.font='10.5px '+css('--mono');
-  c.fillText('0',pad.l-4,h-8);c.fillText(tEnd.toFixed(0),w-30,h-8);
-  c.fillText(T('axisT'),w/2,h-8);c.fillText(ymax.toFixed(1),4,pad.t+10);
+  $('ens-theory').classList.toggle('on',!!state.showTheory);
+  $('ens-theory').setAttribute('aria-pressed',String(!!state.showTheory));
+  $('ens-leg-theory').style.display=state.showTheory?'':'none';
 }
 function addEnsemble(K){
   const e=state.ens;
   if(e.busy)return;
   e.busy=true;
-  const T=60, dt=0.05, sample=4;                 // sample every 0.2 gt
-  const NP=Math.floor(T/(dt*sample))+1;
-  if(!e.grid){e.grid=Array.from({length:NP},(_,i)=>i*dt*sample);e.mean=new Float64Array(NP);}
   const params=currentParams(),init=currentInit();
+  const propCache=buildProp(params,ENS_DT);
   let done=0;
-  const propCache=buildProp(params,dt);
   function runOne(){
-    const seed=(Math.random()*2**31)|0;
-    const tr=new Trajectory(params,init,seed);
-    tr.prop=propCache;                            // reuse dt=0.05 propagator
-    const trace=new Float64Array(NP);
-    trace[0]=tr.observables().n;
-    let s=0;
-    for(let i=1;i<NP;i++){
-      for(let k=0;k<sample;k++){
-        tr.applyU();tr.t+=dt;
-        if(params.kappa>0&&tr.norm2()<=tr.r)tr.jump(false);
-      }
-      trace[i]=tr.observables().n;
+    const tr=new Trajectory(params,init,ensSeed(e.count));
+    tr.prop=propCache;                            // reuse the dt=0.05 propagator
+    const nT=new Float64Array(ENS_NP), peT=new Float64Array(ENS_NP);
+    let o=tr.observables(); nT[0]=o.n; peT[0]=o.pe;
+    for(let i=1;i<ENS_NP;i++){
+      for(let k=0;k<ENS_SAMPLE;k++)tr.evolve(ENS_DT,propCache);
+      o=tr.observables(); nT[i]=o.n; peT[i]=o.pe;
     }
-    for(let i=0;i<NP;i++)e.mean[i]+=trace[i];
+    for(let i=0;i<ENS_NP;i++){e.nSum[i]+=nT[i]; e.peSum[i]+=peT[i];}
     e.count++;
-    if(e.traces.length<40)e.traces.push(trace);
-    else if(Math.random()<0.15)e.traces[(Math.random()*40)|0]=trace;
+    if(e.nTr.length<ENS_SHOW){e.nTr.push(nT); e.peTr.push(peT);}
   }
   function chunk(){
     // If the ensemble was cleared (Clear button or a knob change) since this
@@ -984,10 +1105,11 @@ function addEnsemble(K){
     $('ens-count').textContent=T('ensCount',e.count);
     drawEnsemble();
     if(done<K)requestAnimationFrame(chunk);
-    else e.busy=false;
+    else {e.busy=false; writeHash();}
   }
   requestAnimationFrame(chunk);
 }
+$('ens-theory').addEventListener('click',()=>{state.showTheory=!state.showTheory;drawEnsemble();writeHash();});
 
 /* ---------- readouts + loop ---------- */
 function updateReadouts(){
@@ -1035,7 +1157,8 @@ function fieldKnobs(){
   $('knob-sup').style.display=state.field==='sup'?'':'none';
 }
 function paramChanged(){setRunning(false);clearEnsembleIfStale();resetTraj();}
-function clearEnsembleIfStale(){if(state.ens.count>0)clearEnsemble();}
+// Any settings change makes the ensemble AND its theory curve stale.
+function clearEnsembleIfStale(){if(state.ens.count>0||state.ens.theory)clearEnsemble();}
 
 segWire('seg-field','f',v=>{state.field=v;fieldKnobs();paramChanged();});
 segWire('seg-qubit','q',v=>{state.qubit=v;paramChanged();});
@@ -1243,6 +1366,7 @@ function applyCfg(cfg){
   state.gc=cfg.gc;$('k-gc').value=cfg.gc;$('v-gc').textContent=cfg.gc.toFixed(2)+unitG();
   state.delta=cfg.delta;$('k-delta').value=cfg.delta;$('v-delta').textContent=cfg.delta.toFixed(1)+unitG();
   if(cfg.kappa!=null){state.kappa=cfg.kappa;$('k-kappa').value=cfg.kappa;$('v-kappa').textContent=cfg.kappa.toFixed(3)+unitG();}
+  state.showTheory=false;   // don't give away the answer to a predict-first experiment
   clearEnsemble();
   resetTraj();
   if(cfg.view==='ens')setView('ens');else setView(state.stage===1?'single':'single');
@@ -1337,7 +1461,11 @@ function writeHash(){
   p.set('delta',state.delta);
   if(state.stage===2)p.set('kappa',state.kappa);
   p.set('seed',state.seed);
-  if(state.view==='ens')p.set('view','ens');
+  if(state.view==='ens'){
+    p.set('view','ens');
+    if(state.ens&&state.ens.count>0)p.set('ens',state.ens.count);
+    if(state.showTheory)p.set('theory','1');
+  }
   history.replaceState(null,'','#'+p.toString());
 }
 function syncControls(){   // push state into every control and its label
@@ -1374,7 +1502,11 @@ function applyHash(){
   state.view='single';
   setStage(h.get('stage')==='1'?1:2);
   // Stage 1 has no ensemble view (nothing random to average over).
+  state.showTheory=h.get('theory')==='1';
   setView(h.get('view')==='ens'&&state.stage===2?'ens':'single');
+  // Rebuild a shared ensemble: seeds are deterministic, so it comes out identical.
+  const K=parseInt(h.get('ens'));
+  if(state.view==='ens'&&Number.isFinite(K)&&K>0)addEnsemble(Math.min(K,1000));
   return true;
 }
 window.addEventListener('hashchange',applyHash);   // a pasted link in the same tab
@@ -1389,6 +1521,7 @@ $('btn-link').addEventListener('click',async()=>{
 // Only redraw the visible view: a hidden canvas has zero width and would be
 // resized to nothing.
 window.addEventListener('resize',()=>{if(state.view==='ens')drawEnsemble();else drawAll();});
+state.ens=newEnsemble();
 state.level=loadLevel();
 if(!applyHash()){ applyLevelUI(); setStage(2); setView('single'); }
 </script>
