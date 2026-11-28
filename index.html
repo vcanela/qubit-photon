@@ -41,6 +41,14 @@ header .sub{color:var(--muted);font-size:13px;font-style:italic;font-family:var(
 .toplinks{display:flex;gap:6px}
 .toplinks button{background:none;border:1px solid var(--line);color:var(--muted);padding:7px 12px;border-radius:8px;font-size:13px}
 .toplinks button[aria-expanded="true"]{color:var(--ink);border-color:var(--muted)}
+.level-tabs{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.level-tabs button{background:none;border:none;border-left:1px solid var(--line);color:var(--muted);padding:7px 11px;font-size:12.5px}
+.level-tabs button:first-child{border-left:none}
+.level-tabs button.on{background:var(--panel2);color:var(--amber);font-weight:600}
+
+/* ---------- reading levels ----------
+   data-min="physics" marks controls hidden at the Explore level. */
+body[data-level="explore"] [data-min="physics"]{display:none !important}
 
 /* ---------- drawers ---------- */
 .drawer{display:none;border-bottom:1px solid var(--line);background:var(--panel);padding:18px 22px}
@@ -63,6 +71,15 @@ header .sub{color:var(--muted);font-size:13px;font-style:italic;font-family:var(
 .exp-card .row button{flex:1;font-size:12.5px;padding:6px;border-radius:7px;border:1px solid var(--line)}
 .exp-card .setup{background:var(--amber);border-color:var(--amber);color:#211703;font-weight:600}
 .exp-card .reveal{background:none;color:var(--muted)}
+.exp-card .row button:disabled{opacity:.4;cursor:not-allowed}
+.exp-card .opts{display:flex;flex-direction:column;gap:6px}
+.exp-card .opt{text-align:left;background:var(--panel);border:1px solid var(--line);color:var(--ink);
+  padding:7px 9px;border-radius:7px;font-size:12.5px;line-height:1.35}
+.exp-card .opt:disabled{cursor:default}
+.exp-card .opt.chosen{border-color:var(--amber)}
+.exp-card.revealed .opt.correct{border-color:var(--green)}
+.exp-card.revealed .opt.chosen:not(.correct){border-color:var(--red)}
+.exp-card .discussion b.verdict{color:var(--ink)}
 
 /* ---------- layout ---------- */
 main{display:grid;grid-template-columns:288px 1fr;gap:14px;padding:14px 22px 22px;max-width:1500px;margin:0 auto}
@@ -107,7 +124,7 @@ canvas{display:block;width:100%;border-radius:8px;background:#0c1017}
 .toprow{display:grid;grid-template-columns:1fr 210px;gap:12px}
 @media(max-width:1100px){.toprow{grid-template-columns:1fr}}
 #gaugecard{display:flex;flex-direction:column}
-#readouts{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin-top:10px;font-family:var(--mono);font-size:12.5px}
+#readouts{display:grid;grid-template-columns:1fr auto;gap:6px 10px;margin-top:10px;font-family:var(--mono);font-size:12.5px}
 #readouts .k{color:var(--muted)}
 #readouts .v{text-align:right;color:var(--ink)}
 #readouts .v.hot{color:var(--amber)}
@@ -129,20 +146,25 @@ footer a{color:var(--muted)}
 
 <header>
   <h1>Quantum Trajectory Lab <span class="jc">·</span> Jaynes–Cummings model</h1>
-  <span class="sub">one qubit, one mode, one measurement record at a time</span>
+  <span class="sub" data-t="sub">one qubit, one mode, one measurement record at a time</span>
   <nav class="stage-tabs" aria-label="Stages">
-    <button id="tab-s1">1 · Closed system</button>
-    <button id="tab-s2" class="active">2 · Open cavity</button>
-    <button id="tab-s3" disabled title="Coming in the next build">3 · Micromaser</button>
+    <button id="tab-s1" data-t="tab-s1">1 · Closed system</button>
+    <button id="tab-s2" class="active" data-t="tab-s2">2 · Open cavity</button>
+    <button id="tab-s3" disabled title="Coming in the next build" data-t="tab-s3">3 · Micromaser</button>
   </nav>
   <div class="toplinks">
-    <button id="btn-physics" aria-expanded="false">The physics</button>
+    <button id="btn-physics" aria-expanded="false" data-t="btn-physics">The physics</button>
     <button id="btn-exps" aria-expanded="false">Experiments</button>
   </div>
+  <nav class="level-tabs" id="level-tabs" aria-label="Reading level">
+    <button data-level="explore">Explore</button>
+    <button data-level="physics">Physics</button>
+    <button data-level="research">Research</button>
+  </nav>
 </header>
 
 <div class="drawer" id="drawer-physics">
-  <div class="physics-cols">
+  <div class="physics-cols" data-t="drawer">
     <div>
       <h2>The model</h2>
       <p>A two-level atom (qubit) exchanges one quantum at a time with a single mode of a cavity field. In a frame rotating at the cavity frequency, with the rotating-wave approximation:</p>
@@ -165,7 +187,7 @@ footer a{color:var(--muted)}
 </div>
 
 <div class="drawer" id="drawer-exps">
-  <h2>Guided experiments — predict first, then run</h2>
+  <h2 data-t="exp-head">Guided experiments — predict first, then run</h2>
   <div class="exp-grid" id="exp-grid"></div>
 </div>
 
@@ -183,30 +205,30 @@ footer a{color:var(--muted)}
         <input type="range" id="k-speed" min="1" max="24" step="1" value="4">
       </div>
       <div class="seedrow">
-        <span style="font-size:12.5px;color:var(--muted)">Seed</span>
-        <input id="seed" value="20170808">
-        <button id="btn-reroll" title="New random seed">↻</button>
+        <span style="font-size:12.5px;color:var(--muted)" data-min="physics">Seed</span>
+        <input id="seed" value="20170808" data-min="physics">
+        <button id="btn-reroll" title="New random seed" data-t="reroll">↻</button>
         <button id="btn-link" title="Copy a link to this exact setup" style="margin-left:auto">Copy link</button>
       </div>
-      <p class="note">Same seed + same knobs = the same trajectory, click for click. The link carries both.</p>
+      <p class="note" data-t="seed-note">Same seed + same knobs = the same trajectory, click for click. The link carries both.</p>
     </div>
 
     <div class="card">
-      <h2>Initial state</h2>
+      <h2 data-t="init-head">Initial state</h2>
       <div class="knob">
         <label>Field</label>
         <div class="seg" id="seg-field">
-          <button data-f="fock" class="on">Fock |n⟩</button>
-          <button data-f="coh">Coherent |α⟩</button>
-          <button data-f="sup">|n₁⟩+|n₂⟩</button>
+          <button data-f="fock" class="on" data-t="f-fock">Fock |n⟩</button>
+          <button data-f="coh" data-t="f-coh">Coherent |α⟩</button>
+          <button data-f="sup" data-min="physics">|n₁⟩+|n₂⟩</button>
         </div>
       </div>
       <div class="knob" id="knob-n0">
-        <label>n <span class="val" id="v-n0">6</span></label>
+        <label><span data-t="lbl-n">n</span> <span class="val" id="v-n0">6</span></label>
         <input type="range" id="k-n0" min="0" max="24" step="1" value="6">
       </div>
       <div class="knob" id="knob-a2" style="display:none">
-        <label>|α|² (mean photons) <span class="val" id="v-a2">9</span></label>
+        <label><span data-t="lbl-a2">|α|² (mean photons)</span> <span class="val" id="v-a2">9</span></label>
         <input type="range" id="k-a2" min="0" max="16" step="1" value="9">
       </div>
       <div class="knob" id="knob-sup" style="display:none">
@@ -215,39 +237,39 @@ footer a{color:var(--muted)}
         <input type="range" id="k-n2" min="0" max="24" step="1" value="12">
       </div>
       <div class="knob">
-        <label>Qubit</label>
+        <label data-t="lbl-qubit">Qubit</label>
         <div class="seg" id="seg-qubit">
-          <button data-q="g" class="on">|g⟩</button>
-          <button data-q="e">|e⟩</button>
-          <button data-q="s">(|g⟩+|e⟩)/√2</button>
+          <button data-q="g" class="on" data-t="q-g">|g⟩</button>
+          <button data-q="e" data-t="q-e">|e⟩</button>
+          <button data-q="s" data-min="physics" data-t="q-s">(|g⟩+|e⟩)/√2</button>
         </div>
       </div>
     </div>
 
     <div class="card">
-      <h2>System</h2>
+      <h2 data-t="sys-head">System</h2>
       <div class="knob">
-        <label>Coupling g <span class="val" id="v-gc">1.00 g₀</span></label>
+        <label><span data-t="lbl-gc">Coupling g</span> <span class="val" id="v-gc">1.00 g₀</span></label>
         <input type="range" id="k-gc" min="0" max="1.5" step="0.05" value="1">
       </div>
-      <div class="knob">
-        <label>Detuning Δ <span class="val" id="v-delta">0.0 g₀</span></label>
+      <div class="knob" data-min="physics">
+        <label><span data-t="lbl-delta">Detuning Δ</span> <span class="val" id="v-delta">0.0 g₀</span></label>
         <input type="range" id="k-delta" min="-3" max="3" step="0.1" value="0">
       </div>
       <div class="knob" id="knob-kappa">
-        <label>Cavity loss κ <span class="val" id="v-kappa">0.040 g₀</span></label>
+        <label><span data-t="lbl-kappa">Cavity loss κ</span> <span class="val" id="v-kappa">0.040 g₀</span></label>
         <input type="range" id="k-kappa" min="0" max="0.2" step="0.005" value="0.04">
       </div>
       <p class="note" id="note-kappa">Photon energy decays at 2κ. Change any knob and the run restarts.</p>
     </div>
 
     <div class="card" id="card-actions">
-      <h2>Intervene</h2>
+      <h2 data-t="act-head">Intervene</h2>
       <div class="actrow">
-        <button id="btn-steal">Steal a photon now
-          <span class="hint">apply â by hand, mid-run</span></button>
-        <button id="btn-fork">Fork this trajectory
-          <span class="hint">same past, different randomness from here</span></button>
+        <button id="btn-steal"><span data-t="steal">Steal a photon now</span>
+          <span class="hint" data-t="steal-hint">apply â by hand, mid-run</span></button>
+        <button id="btn-fork"><span data-t="fork">Fork this trajectory</span>
+          <span class="hint" data-t="fork-hint">same past, different randomness from here</span></button>
       </div>
     </div>
   </aside>
@@ -258,12 +280,12 @@ footer a{color:var(--muted)}
     <div class="scope-head">
       <h2 id="view-title">Single trajectory</h2>
       <div class="viewtabs" id="viewtabs">
-        <button id="vt-single" class="on">Single</button>
-        <button id="vt-ens">Ensemble</button>
+        <button id="vt-single" class="on" data-t="vt-single">Single</button>
+        <button id="vt-ens" data-t="vt-ens">Ensemble</button>
       </div>
       <div class="legend" id="legend-main">
-        <span><i style="background:var(--amber)"></i>field ⟨n̂⟩</span>
-        <span><i style="background:var(--cyan)"></i>qubit P(e)</span>
+        <span><i style="background:var(--amber)"></i><span data-t="leg-n">field ⟨n̂⟩</span></span>
+        <span><i style="background:var(--cyan)"></i><span data-t="leg-pe">qubit P(e)</span></span>
         <span id="leg-fork" style="display:none"><i style="background:var(--violet)"></i>fork</span>
         <span><i style="background:var(--red)"></i>click</span>
       </div>
@@ -272,47 +294,47 @@ footer a{color:var(--muted)}
     <div id="view-single">
       <div class="toprow">
         <div class="card">
-          <h2>Photon number distribution P(n) <span id="pn-sub" style="text-transform:none;letter-spacing:0;color:var(--muted)"></span></h2>
+          <h2><span data-t="pn-title">Photon number distribution P(n)</span> <span id="pn-sub" style="text-transform:none;letter-spacing:0;color:var(--muted)"></span></h2>
           <canvas id="cv-pn" height="190"></canvas>
         </div>
         <div class="card" id="gaugecard">
-          <h2>No-click survival ⟨ψ|ψ⟩</h2>
+          <h2 data-t="gauge-title">No-click survival ⟨ψ|ψ⟩</h2>
           <canvas id="cv-gauge" height="120"></canvas>
-          <p class="note" id="gauge-note">A click happens when the level reaches the red line.</p>
+          <p class="note" id="gauge-note" data-t="gauge-note">A click happens when the level reaches the red line.</p>
           <div id="readouts">
-            <span class="k">time gt</span><span class="v" id="r-t">0.0</span>
-            <span class="k">⟨n̂⟩</span><span class="v hot" id="r-n">—</span>
-            <span class="k">Mandel Q</span><span class="v" id="r-q">—</span>
-            <span class="k">P(e)</span><span class="v" id="r-pe">—</span>
+            <span class="k" data-t="r-t">time gt</span><span class="v" id="r-t">0.0</span>
+            <span class="k" data-t="r-n">⟨n̂⟩</span><span class="v hot" id="r-n">—</span>
+            <span class="k" id="r-q-k" data-min="physics">Mandel Q</span><span class="v" id="r-q" data-min="physics">—</span>
+            <span class="k" data-t="r-pe">P(e)</span><span class="v" id="r-pe">—</span>
             <span class="k">clicks</span><span class="v" id="r-clicks">0</span>
           </div>
         </div>
       </div>
 
       <div class="card" style="margin-top:12px">
-        <h2>Field — ⟨n̂⟩ over time</h2>
+        <h2 data-t="strip-n">Field — ⟨n̂⟩ over time</h2>
         <canvas id="cv-n" height="150"></canvas>
       </div>
       <div class="card" style="margin-top:12px">
-        <h2>Qubit — P(e) over time</h2>
+        <h2 data-t="strip-pe">Qubit — P(e) over time</h2>
         <canvas id="cv-pe" height="110"></canvas>
       </div>
       <div class="card" style="margin-top:12px" id="card-clicks">
-        <h2>Detector record</h2>
+        <h2 data-t="det-title">Detector record</h2>
         <canvas id="cv-clicks" height="56"></canvas>
       </div>
     </div>
 
     <div id="view-ens" style="display:none">
       <div class="card">
-        <h2>Ensemble — ⟨n̂⟩ of individual trajectories, and their running mean</h2>
+        <h2 data-t="ens-title">Ensemble — ⟨n̂⟩ of individual trajectories, and their running mean</h2>
         <div id="ensemble-controls" style="margin-bottom:10px">
-          <button id="ens-1">+1 trajectory</button>
+          <button id="ens-1" data-t="ens-1">+1 trajectory</button>
           <button id="ens-10">+10</button>
           <button id="ens-100">+100</button>
           <button id="ens-clear">Clear</button>
           <span class="count" id="ens-count">0 trajectories</span>
-          <span style="font-size:12px;color:var(--muted)" id="ens-note">Uses the current knobs and initial state. The bold line is the mean — watch it smooth out as N grows.</span>
+          <span style="font-size:12px;color:var(--muted)" id="ens-note" data-t="ens-note">Uses the current knobs and initial state. The bold line is the mean — watch it smooth out as N grows.</span>
         </div>
         <canvas id="cv-ens" height="340"></canvas>
       </div>
@@ -534,7 +556,140 @@ const state={
   seed:20170808,
   traj:null, branch:null, forkT:null,
   ens:{traces:[],mean:null,count:0,grid:null,busy:false},
+  level:'physics',
 };
+
+/* ============================================================  READING LEVELS
+   Three levels: explore (Years 10–11), physics (Years 12–13, IB), research.
+   Every piece of wording that changes with level lives in TEXT below.
+   - Markup elements carry data-t="key". Their original HTML is the Research
+     text, so Research entries are only needed for text drawn by JavaScript.
+   - Lookup falls back: explore → physics → research → original markup.
+     So an entry with no 'physics' means "Physics uses the Research wording".
+   - Controls hidden at Explore carry data-min="physics" (see the CSS).
+   - '{v}' in a string is replaced by a number at draw time.
+   ============================================================ */
+const LEVELS=['explore','physics','research'];
+const TEXT={
+  /* header */
+  'sub':        {explore:'one atom, one box of light, one detector'},
+  'tab-s1':     {explore:'1 · Sealed box', physics:'1 · Closed cavity'},
+  'tab-s2':     {explore:'2 · Leaky box'},
+  'tab-s3':     {explore:'3 · Atom beam'},
+  'btn-physics':{explore:'What’s going on?'},
+  'exp-head':   {explore:'Try it: guess first, then run'},
+
+  /* control panel */
+  'reroll':     {explore:'New random run'},
+  'seed-note':  {explore:'Copy link to share this exact setup.',
+                 physics:'Same seed and same settings give the same run, click for click. The link carries both.'},
+  'init-head':  {explore:'What’s in the box at the start'},
+  'f-fock':     {explore:'Exact count', physics:'Fock |n⟩ (exact number)'},
+  'f-coh':      {explore:'Laser light', physics:'Coherent (laser-like)'},
+  'lbl-n':      {explore:'Photons', physics:'n (photons)'},
+  'lbl-a2':     {explore:'Average photons', physics:'|α|² (mean photon number)'},
+  'lbl-qubit':  {explore:'Atom', physics:'Atom (qubit)'},
+  'q-g':        {explore:'Low energy', physics:'|g⟩ ground'},
+  'q-e':        {explore:'High energy', physics:'|e⟩ excited'},
+  'q-s':        {physics:'superposition'},
+  'sys-head':   {explore:'The box'},
+  'lbl-gc':     {explore:'Atom–light interaction (0 = atom removed)'},
+  'lbl-delta':  {physics:'Detuning Δ (atom–cavity frequency mismatch)'},
+  'lbl-kappa':  {explore:'Leakiness'},
+  'noteKappa1': {explore:'The box is sealed: nothing can escape.',
+                 physics:'Closed cavity: κ is fixed at zero.',
+                 research:'Stage 1 seals the cavity: κ is pinned to zero. Pure Jaynes–Cummings dynamics.'},
+  'noteKappa2': {explore:'How often photons escape. Changing anything restarts the run.',
+                 physics:'κ sets the leak rate: the average photon number falls as e<sup>−2κt</sup>. Changing any setting restarts the run.',
+                 research:'Photon energy decays at 2κ. Change any knob and the run restarts.'},
+  'act-head':   {explore:'Your turn'},
+  'steal':      {explore:'Take a photon out', physics:'Remove a photon now'},
+  'steal-hint': {explore:'reach in and remove one, right now', physics:'take exactly one photon out, mid-run'},
+  'fork':       {explore:'Split into two futures', physics:'Fork this run'},
+  'fork-hint':  {explore:'same history so far, new random chances from here', physics:'same past, different random numbers from here'},
+
+  /* displays */
+  'vt-single':  {explore:'One run'},
+  'vt-ens':     {explore:'Many runs'},
+  'viewSingle': {explore:'One run', research:'Single trajectory'},
+  'viewEns':    {explore:'Many runs', research:'Ensemble'},
+  'leg-n':      {explore:'photons', physics:'field ⟨n⟩'},
+  'leg-pe':     {explore:'atom high energy', physics:'atom P(e)'},
+  'pn-title':   {explore:'How many photons? Chance of each count'},
+  'pnSub':      {explore:'average = {v}', physics:'⟨n⟩ = {v}', research:'— ⟨n̂⟩ = {v}'},
+  'gauge-title':{explore:'Chance nothing has escaped yet', physics:'Probability of no detection so far'},
+  'gauge-note': {explore:'The red line is placed at random. When the level falls to it, the detector clicks.',
+                 physics:'A click happens when this probability falls to a random threshold r.'},
+  'gaugeVal':   {explore:'chance = {v}', physics:'P(no click) = {v}', research:'⟨ψ|ψ⟩ = {v}'},
+  'gaugeClosedA':{explore:'Sealed box: nothing escapes,', physics:'Closed cavity: no loss,', research:'Closed system — nothing leaks,'},
+  'gaugeClosedB':{explore:'nothing clicks.', physics:'no clicks.', research:'nothing clicks.'},
+  'r-t':        {explore:'time'},
+  'r-n':        {explore:'average photons', physics:'⟨n⟩'},
+  'r-pe':       {explore:'chance atom high'},
+  'mandelTip':  {physics:'Q < 0: more regular than laser light. Q = 0: laser light. Q > 0: more bunched.', research:''},
+  'strip-n':    {explore:'Photons in the box (average), over time', physics:'Field: average photon number ⟨n⟩ over time'},
+  'strip-pe':   {explore:'Chance the atom has high energy, over time', physics:'Atom: probability of being excited, P(e), over time'},
+  'det-title':  {explore:'Detector clicks'},
+  'detCaption': {explore:'each line = one photon escaped (green = taken by you)',
+                 physics:'each line = one photon detected (green = removed by hand)',
+                 research:'each line = one photon out (green = stolen by hand)'},
+  'axisT':      {explore:'time', physics:'gt (time × coupling)', research:'gt'},
+  'ens-title':  {explore:'Many runs: each faint line is one run, the bold line is their average',
+                 physics:'Ensemble: ⟨n⟩ for individual trajectories, and their mean'},
+  'ens-1':      {explore:'+1 run'},
+  'ensCount':   {explore:'{v} runs', research:'{v} trajectories'},
+  'ens-note':   {explore:'Uses the current settings. Watch the average smooth out as you add more runs.',
+                 physics:'Uses the current settings. The bold line is the mean: watch it smooth out as N grows.'},
+  'ensEmpty':   {explore:'Add runs to see what happens on average. One run is a story; many runs make a pattern.',
+                 physics:'Add trajectories. One run is a story; the average of many is the standard prediction.',
+                 research:'Add trajectories to build the ensemble. One is a story; a thousand is a master equation.'},
+  'banner1':    {explore:'<b>Sealed box.</b> Nothing escapes and nothing is random, so every run is identical. Watch the atom and the light pass energy back and forth.',
+                 physics:'<b>Closed cavity.</b> No loss, no detector, no randomness, so every run is identical. Watch the atom and field exchange a photon, and watch laser-like light make the oscillation fade and then return.',
+                 research:'<b>Closed system.</b> No loss, no detector, no randomness — every run is identical. Watch the qubit and field trade a quantum back and forth, and how a coherent field scrambles then revives the Rabi oscillation. When you are ready, open the cavity in Stage 2.'},
+  'reveal':     {explore:'See what happened', research:'Discussion'},
+
+  /* explanation drawer */
+  'drawer':{
+    explore:`<div><h2>What’s in the box</h2>
+      <p>Two mirrors facing each other trap light: a box for photons. Inside sits one atom that can have <b>low energy</b> or <b>high energy</b>. When the atom drops from high to low, it gives one photon to the box. When it rises, it takes one photon from the box. Light always comes in whole photons, never halves.</p></div>
+      <div><h2>The leaky box</h2>
+      <p>Real mirrors leak. Every so often a photon escapes, and a detector outside <b style="color:var(--red)">clicks</b>. Nobody can predict exactly when: quantum physics only tells us the chances.</p>
+      <p>The tank on screen shows the chance that nothing has escaped yet. It drains as time passes. The red line is placed at random, and when the level reaches it, the detector clicks.</p></div>
+      <div><h2>One run or many</h2>
+      <p>Press Run and you see one possible history. Start a new random run and the clicks come at different times. Average many runs (the <b>Many runs</b> view) and a smooth, predictable curve appears.</p>
+      <p>Both pictures are true: physicists use the smooth curve for predictions, and single runs to understand what one real experiment sees.</p></div>`,
+    physics:`<div><h2>The model</h2>
+      <p>A two-level atom (ground state |g⟩, excited state |e⟩) sits in a <b>cavity</b>: a pair of mirrors that holds light of one frequency. The atom and the light exchange energy one photon at a time. When the atom de-excites, one photon is added to the cavity; when it is excited, one photon is absorbed.</p>
+      <p><b>g</b> sets how strongly they interact. <b>Δ</b> is the mismatch between the atom’s transition frequency and the cavity frequency. With Δ = 0 and n photons present, energy swaps back and forth at a frequency proportional to √(n+1). Time is measured as <b>gt</b>.</p></div>
+      <div><h2>Quantum jumps</h2>
+      <p>Photons leak through the mirrors at a rate set by <b>κ</b>. We cannot predict when the next one will be detected, but we can calculate the probability that none has been detected yet. That probability falls over time.</p>
+      <p>The simulation picks a random number r between 0 and 1. When the probability falls to r, a <b style="color:var(--red)">click</b> happens: the state updates to one photon fewer, and a new r is drawn. This is a <b>quantum jump</b>.</p></div>
+      <div><h2>Why bother?</h2>
+      <p>Averaging many runs gives the smooth prediction of standard theory, such as the exponential decay of the average photon number. A single run shows what one experiment’s detector actually records.</p>
+      <p>Even silence carries information: every moment without a click changes what we know about the light.</p></div>`},
+};
+const ORIG=new Map();   // element → its original (Research) HTML
+function pickText(key,fallback){
+  const e=TEXT[key]; if(!e)return fallback;
+  const order=state.level==='explore'?['explore','physics','research']
+             :state.level==='physics'?['physics','research']:['research'];
+  for(const l of order)if(e[l]!=null)return e[l];
+  return fallback;
+}
+// For text drawn by JavaScript. v fills '{v}'.
+function T(key,v){
+  const s=pickText(key,'');
+  return v==null?s:s.replace('{v}',v);
+}
+// Unit shown after rate values: dropped at Explore, where g₀ means nothing yet.
+const unitG=()=>state.level==='explore'?'':' g₀';
+function applyTexts(){
+  document.querySelectorAll('[data-t]').forEach(el=>{
+    if(!ORIG.has(el))ORIG.set(el,el.innerHTML);
+    el.innerHTML=pickText(el.dataset.t,ORIG.get(el));
+  });
+  $('r-q-k').title=T('mandelTip');
+}
 
 function currentParams(){
   return {gc:state.gc, delta:state.delta, kappa:state.stage===1?0:state.kappa};
@@ -553,7 +708,7 @@ function resetTraj(){
 }
 function clearEnsemble(){
   state.ens={traces:[],mean:null,count:0,grid:null,busy:false};
-  $('ens-count').textContent='0 trajectories';
+  $('ens-count').textContent=T('ensCount',0);
   drawEnsemble();
 }
 
@@ -622,7 +777,7 @@ function drawPn(){
   c.save();c.translate(11,h/2);c.rotate(-Math.PI/2);
   c.fillText('P(n)',-14,0);c.restore();
   c.fillText('n',w-pad.r-8,h-8);
-  $('pn-sub').textContent=`— ⟨n̂⟩ = ${o.n.toFixed(2)}`;
+  $('pn-sub').textContent=T('pnSub',o.n.toFixed(2));
 }
 
 /* ---------- survival gauge ---------- */
@@ -633,8 +788,8 @@ function drawGauge(){
   $('gauge-note').style.display=closedNow?'none':'';
   if(closedNow){
     c.fillStyle=css('--muted');c.font='12px '+css('--sans');
-    c.fillText('Closed system — nothing leaks,',12,h/2-8);
-    c.fillText('nothing clicks.',12,h/2+8);
+    c.fillText(T('gaugeClosedA'),12,h/2-8);
+    c.fillText(T('gaugeClosedB'),12,h/2+8);
     return;
   }
   const pad={l:10,r:10,t:10,b:20};
@@ -657,7 +812,7 @@ function drawGauge(){
   c.fillStyle=css('--red');c.font='10.5px '+css('--mono');
   c.fillText('r = '+r.toFixed(3),pad.l+6,yr-4<pad.t+10?yr+12:yr-4);
   c.fillStyle=css('--muted');c.font='10.5px '+css('--mono');
-  c.fillText('⟨ψ|ψ⟩ = '+nm.toFixed(3),pad.l,h-6);
+  c.fillText(T('gaugeVal',nm.toFixed(3)),pad.l,h-6);
 }
 
 /* ---------- strip charts ---------- */
@@ -712,7 +867,7 @@ function stripDraw(cvId, series, color, opts={}){
   c.fillStyle=css('--muted');c.font='10.5px '+css('--mono');
   c.fillText('0',pad.l-4,h-6);
   c.fillText(tEnd.toFixed(0),w-pad.r-20,h-6);
-  c.fillText('gt',w/2,h-6);
+  c.fillText(T('axisT'),w/2,h-6);
   c.fillText(opts.ymaxLabel||ymax.toFixed(1),4,pad.t+10);
   c.fillText('0',10,h-pad.b);
 }
@@ -748,7 +903,7 @@ function drawClicksStrip(){
   }
   c.lineWidth=1;
   c.fillStyle=css('--muted');c.font='10.5px '+css('--mono');
-  c.fillText('each line = one photon out (green = stolen by hand)',pad.l,h-5);
+  c.fillText(T('detCaption'),pad.l,h-5);
 }
 
 /* ---------- ensemble ---------- */
@@ -759,7 +914,7 @@ function drawEnsemble(){
   const e=state.ens;
   if(!e.grid){
     c.fillStyle=css('--muted');c.font='13px '+css('--sans');
-    c.fillText('Add trajectories to build the ensemble. One is a story; a thousand is a master equation.',pad.l+10,h/2);
+    c.fillText(T('ensEmpty'),pad.l+10,h/2);
     return;
   }
   const tEnd=e.grid[e.grid.length-1];
@@ -788,7 +943,7 @@ function drawEnsemble(){
   }
   c.fillStyle=css('--muted');c.font='10.5px '+css('--mono');
   c.fillText('0',pad.l-4,h-8);c.fillText(tEnd.toFixed(0),w-30,h-8);
-  c.fillText('gt',w/2,h-8);c.fillText(ymax.toFixed(1),4,pad.t+10);
+  c.fillText(T('axisT'),w/2,h-8);c.fillText(ymax.toFixed(1),4,pad.t+10);
 }
 function addEnsemble(K){
   const e=state.ens;
@@ -826,7 +981,7 @@ function addEnsemble(K){
     const batch=Math.min(5,K-done);
     for(let i=0;i<batch;i++)runOne();
     done+=batch;
-    $('ens-count').textContent=e.count+' trajectories';
+    $('ens-count').textContent=T('ensCount',e.count);
     drawEnsemble();
     if(done<K)requestAnimationFrame(chunk);
     else e.busy=false;
@@ -896,9 +1051,9 @@ knobWire('k-n0','v-n0',v=>String(v),'n0');
 knobWire('k-a2','v-a2',v=>String(v),'a2');
 $('k-n1').addEventListener('input',e=>{state.n1=parseInt(e.target.value);$('v-sup').textContent=state.n1+' , '+state.n2;paramChanged();});
 $('k-n2').addEventListener('input',e=>{state.n2=parseInt(e.target.value);$('v-sup').textContent=state.n1+' , '+state.n2;paramChanged();});
-knobWire('k-gc','v-gc',v=>v.toFixed(2)+' g₀','gc');
-knobWire('k-delta','v-delta',v=>v.toFixed(1)+' g₀','delta');
-knobWire('k-kappa','v-kappa',v=>v.toFixed(3)+' g₀','kappa');
+knobWire('k-gc','v-gc',v=>v.toFixed(2)+unitG(),'gc');
+knobWire('k-delta','v-delta',v=>v.toFixed(1)+unitG(),'delta');
+knobWire('k-kappa','v-kappa',v=>v.toFixed(3)+unitG(),'kappa');
 knobWire('k-speed','v-speed',v=>(v/4)+'×','speed',()=>{});
 
 $('btn-run').addEventListener('click',()=>setRunning(!state.running));
@@ -932,7 +1087,7 @@ function setView(v){
   $('vt-ens').classList.toggle('on',v==='ens');
   $('view-single').style.display=v==='single'?'':'none';
   $('view-ens').style.display=v==='ens'?'':'none';
-  $('view-title').textContent=v==='single'?'Single trajectory':'Ensemble';
+  $('view-title').textContent=T(v==='single'?'viewSingle':'viewEns');
   // Run/Step drive the single trajectory; disable them while it is hidden.
   $('btn-run').disabled=v==='ens';
   $('btn-step').disabled=v==='ens';
@@ -947,6 +1102,14 @@ $('ens-clear').addEventListener('click',clearEnsemble);
 
 $('tab-s1').addEventListener('click',()=>setStage(1));
 $('tab-s2').addEventListener('click',()=>setStage(2));
+// Text that depends on both the stage and the level.
+function stageTexts(){
+  const closed=state.stage===1;
+  $('note-kappa').innerHTML=T(closed?'noteKappa1':'noteKappa2');
+  const banner=$('stage-banner');
+  banner.classList.toggle('show',closed);
+  banner.innerHTML=closed?T('banner1'):'';
+}
 function setStage(s){
   state.stage=s;
   $('tab-s1').classList.toggle('active',s===1);
@@ -956,16 +1119,7 @@ function setStage(s){
   $('card-actions').style.display=closed?'none':'';
   $('card-clicks').style.display=closed?'none':'';
   $('viewtabs').style.display=closed?'none':'flex';
-  $('note-kappa').textContent=closed
-    ?'Stage 1 seals the cavity: κ is pinned to zero. Pure Jaynes–Cummings dynamics.'
-    :'Photon energy decays at 2κ. Change any knob and the run restarts.';
-  const banner=$('stage-banner');
-  if(closed){
-    banner.classList.add('show');
-    banner.innerHTML='<b>Closed system.</b> No loss, no detector, no randomness — every run is identical. '
-      +'Watch the qubit and field trade a quantum back and forth, and how a coherent field scrambles then revives the Rabi oscillation. '
-      +'When you are ready, open the cavity in Stage 2.';
-  } else banner.classList.remove('show');
+  stageTexts();
   if(state.view==='ens')setView('single');
   paramChanged();
 }
@@ -982,8 +1136,10 @@ function drawerWire(btnId,drawerId){
 drawerWire('btn-physics','drawer-physics');
 drawerWire('btn-exps','drawer-exps');
 
-/* ---------- guided experiments ---------- */
-const EXPERIMENTS=[
+/* ---------- guided experiments ----------
+   One set per reading level. Explore cards are multiple choice: each option
+   has its own feedback, and 'ok:true' marks the right answer. */
+const EXP_RESEARCH=[
 {stage:1,title:'Something from nothing',
  q:'Qubit excited, cavity empty: |e⟩⊗|0⟩. <em>Predict:</em> with zero photons in the cavity, does anything happen at all?',
  disc:'The vacuum Rabi oscillation: P(e) swings fully to zero and back with period π in gt. The qubit emits into — and reabsorbs from — the vacuum. The "1" in the √(n+1) coupling is spontaneous emission, made reversible by the cavity.',
@@ -1009,15 +1165,84 @@ const EXPERIMENTS=[
  disc:'The mean converges to the smooth exponential ⟨n̂⟩ = 9e^{−2κt} — the master-equation result — even though every individual run is a staircase that never once follows it. The density operator describes the ensemble; the trajectory describes what one detector actually saw. Both are true. Neither is the other.',
  cfg:{stage:2,field:'fock',n0:9,qubit:'g',gc:0,delta:0,kappa:0.05,view:'ens'}},
 ];
+const EXP_PHYSICS=[
+{stage:1,title:'Something from nothing',
+ q:'Atom excited, cavity empty. <em>Predict:</em> with no photons in the cavity, does anything happen?',
+ disc:'Yes. P(e) swings from 1 to 0 and back with period π in gt. The atom emits a photon into the cavity, then reabsorbs it. In free space this emission is spontaneous and one-way; the mirrors make it reversible. The swap frequency is proportional to √(n+1), so even n = 0 allows emission.',
+ cfg:EXP_RESEARCH[0].cfg},
+{stage:1,title:'The quantum ladder',
+ q:'Run with the cavity empty and note the period of P(e). Now start with exactly 3 photons. <em>Predict:</em> the new period, as a fraction of the old one.',
+ disc:'Half. The swap frequency is proportional to √(n+1): √1 = 1 for n = 0, and √4 = 2 for n = 3. The rate depends on the exact number of photons, which only makes sense if light comes in whole photons.',
+ cfg:EXP_RESEARCH[1].cfg},
+{stage:1,title:'Collapse and revival',
+ q:'Coherent light with a mean of 9 photons, atom excited. Run to gt ≈ 40. <em>Predict:</em> P(e) at long times: a steady oscillation, settling at ½, or something stranger?',
+ disc:'Laser-like light contains a spread of photon numbers, and each number swaps at its own rate (∝ √(n+1)). The oscillations drift out of step and P(e) collapses towards ½. Near gt ≈ 2π√9 ≈ 19 they come back into step and the oscillation <b>revives</b>. Revival happens only because n is a whole number: strong evidence that light is quantised.',
+ cfg:EXP_RESEARCH[2].cfg},
+{stage:2,title:'Remove a photon',
+ q:'Atom switched off (g = 0), no leaking, exactly 6 photons. Press <em>Remove a photon now</em> and watch P(n). Reset, switch to coherent with a mean of 6, and remove one again. <em>Predict:</em> which distribution changes?',
+ disc:'The exact state moves from 6 to 5. The coherent state does not change at all. A coherent state is a spread of photon numbers; detecting a photon shifts the odds towards higher numbers by exactly enough to replace the one removed. Removing a photon from laser light gives no new information; removing one from an exact count changes everything.',
+ cfg:EXP_RESEARCH[3].cfg},
+{stage:2,title:'Steps and slides',
+ q:'g = 0, κ = 0.05, exactly 9 photons. Run and watch ⟨n⟩. Then reset with coherent light, mean 9. <em>Predict:</em> how does each trace respond to the clicks?',
+ disc:'Exact count: a staircase, flat between clicks and down by exactly 1 at each. Coherent: a smooth exponential slide that ignores the clicks. The decrease happens during the <b>silences</b>, because every moment without a click makes smaller photon numbers more likely. Bonus: try the superposition |3⟩+|12⟩, where ⟨n⟩ drifts down between clicks and jumps <em>up</em> at each click.',
+ cfg:EXP_RESEARCH[4].cfg},
+{stage:2,title:'One run, then a thousand',
+ q:'Same settings, Ensemble view. Add 1 trajectory, then 10, then 100. <em>Predict:</em> what curve does the average approach, and why does no single run follow it?',
+ disc:'The average approaches the smooth exponential ⟨n⟩ = 9e<sup>−2κt</sup>, the standard prediction, even though every run is a staircase. The smooth curve predicts the average over many experiments; a single trajectory is what one detector actually records.',
+ cfg:EXP_RESEARCH[5].cfg},
+];
+const EXP_EXPLORE=[
+{stage:1,title:'Ping-pong with a photon',
+ q:'The box starts empty and the atom has high energy. What happens?',
+ opts:[
+  {t:'Nothing: there is no light for the atom to interact with.',
+   fb:'Not quite. Even an empty box lets the atom give its energy away.'},
+  {t:'The atom drops to low energy, gives the box a photon, and stays like that.',
+   fb:'Close. It does give the photon away, but the box is sealed, so the photon can’t escape and the atom takes it back, again and again.'},
+  {t:'The photon passes back and forth between the atom and the box, over and over.', ok:true,
+   fb:'Yes. The blue line swings between 1 and 0: the atom gives the photon to the box, takes it back, and repeats. In open space the photon would fly away; the mirrors make it come back.'}],
+ cfg:{stage:1,field:'fock',n0:0,qubit:'e',gc:1,delta:0}},
+{stage:2,title:'Taking from a laser',
+ q:'The box holds exactly 6 photons. Reach in and take one out (<em>Take a photon out</em>). Then switch to Laser light, averaging 6, and do it again. What happens to the average photon count each time?',
+ opts:[
+  {t:'Both drop by exactly one.',
+   fb:'That’s true for the exact count, but watch the laser light: its average doesn’t move.'},
+  {t:'The exact count drops by one; the laser light stays the same.', ok:true,
+   fb:'Yes, and it’s strange. Taking one photon from exactly 6 leaves 5. Laser light has no exact count, only a spread of possible counts. Catching a photon makes the higher counts more likely by exactly enough to make up for the one you took, so the light is left just as it was.'},
+  {t:'Both stay the same.',
+   fb:'The exact count does drop: watch the bars jump from 6 to 5.'}],
+ cfg:{stage:2,field:'fock',n0:6,qubit:'g',gc:0,delta:0,kappa:0}},
+{stage:2,title:'Steps or a slide?',
+ q:'Photons escape one at a time. How does the photon count fall?',
+ opts:[
+  {t:'Smoothly, like water draining.',
+   fb:'That’s what the average of many runs does (try the next experiment), but one run with an exact count moves in steps.'},
+  {t:'In sudden steps, one at each click.', ok:true,
+   fb:'Yes: flat between clicks, then down by exactly one at each click. Each step is one photon reaching the detector. Bonus: switch to Laser light and run again. Now the line slides smoothly and ignores the clicks. Same leak, completely different story.'},
+  {t:'It stays at 9, then all the photons escape at once.',
+   fb:'Photons leave one at a time, so the count can’t drop all at once.'}],
+ cfg:{stage:2,field:'fock',n0:9,qubit:'g',gc:0,delta:0,kappa:0.05}},
+{stage:2,title:'One story, many stories',
+ q:'Every single run falls in steps, at random times. What will the average of 100 runs look like?',
+ opts:[
+  {t:'Steps, like each run.',
+   fb:'Each run has steps, but at different times, so they blur together when you average.'},
+  {t:'A smooth curve.', ok:true,
+   fb:'Yes. The random steps happen at different times in each run, so they blur into a smooth curve that falls quickly at first and more slowly later. That curve is what standard theory predicts, even though no single run ever follows it.'},
+  {t:'A flat line.',
+   fb:'Every run loses photons, so the average must fall too.'}],
+ cfg:{stage:2,field:'fock',n0:9,qubit:'g',gc:0,delta:0,kappa:0.05,view:'ens'}},
+];
+const EXPERIMENTS={explore:EXP_EXPLORE, physics:EXP_PHYSICS, research:EXP_RESEARCH};
 function applyCfg(cfg){
   setStage(cfg.stage);
   state.field=cfg.field;segSet('seg-field','f',cfg.field);fieldKnobs();
   if(cfg.n0!=null){state.n0=cfg.n0;$('k-n0').value=cfg.n0;$('v-n0').textContent=cfg.n0;}
   if(cfg.a2!=null){state.a2=cfg.a2;$('k-a2').value=cfg.a2;$('v-a2').textContent=cfg.a2;}
   state.qubit=cfg.qubit;segSet('seg-qubit','q',cfg.qubit);
-  state.gc=cfg.gc;$('k-gc').value=cfg.gc;$('v-gc').textContent=cfg.gc.toFixed(2)+' g₀';
-  state.delta=cfg.delta;$('k-delta').value=cfg.delta;$('v-delta').textContent=cfg.delta.toFixed(1)+' g₀';
-  if(cfg.kappa!=null){state.kappa=cfg.kappa;$('k-kappa').value=cfg.kappa;$('v-kappa').textContent=cfg.kappa.toFixed(3)+' g₀';}
+  state.gc=cfg.gc;$('k-gc').value=cfg.gc;$('v-gc').textContent=cfg.gc.toFixed(2)+unitG();
+  state.delta=cfg.delta;$('k-delta').value=cfg.delta;$('v-delta').textContent=cfg.delta.toFixed(1)+unitG();
+  if(cfg.kappa!=null){state.kappa=cfg.kappa;$('k-kappa').value=cfg.kappa;$('v-kappa').textContent=cfg.kappa.toFixed(3)+unitG();}
   clearEnsemble();
   resetTraj();
   if(cfg.view==='ens')setView('ens');else setView(state.stage===1?'single':'single');
@@ -1025,28 +1250,83 @@ function applyCfg(cfg){
   document.querySelectorAll('.toplinks button').forEach(x=>x.setAttribute('aria-expanded','false'));
   if(cfg.view!=='ens')setRunning(true);
 }
-(function buildExpCards(){
-  const grid=$('exp-grid');
-  EXPERIMENTS.forEach((ex,i)=>{
+// Rebuilt whenever the level changes, so Explore answers start fresh.
+function buildExpCards(){
+  const grid=$('exp-grid'); grid.innerHTML='';
+  EXPERIMENTS[state.level].forEach((ex,i)=>{
     const card=document.createElement('div');card.className='exp-card';
+    const mc=!!ex.opts;   // multiple choice (Explore)
+    const L='ABC';
     card.innerHTML=`<span class="tag">STAGE ${ex.stage} · EXPERIMENT ${i+1}</span>
       <h3>${ex.title}</h3><p class="q">${ex.q}</p>
-      <p class="discussion">${ex.disc}</p>
-      <div class="row"><button class="setup">Set it up</button>
-      <button class="reveal">Discussion</button></div>`;
-    card.querySelector('.setup').addEventListener('click',()=>applyCfg(ex.cfg));
-    card.querySelector('.reveal').addEventListener('click',()=>card.classList.toggle('revealed'));
+      ${mc?'<div class="opts">'+ex.opts.map((o,j)=>
+        `<button class="opt${o.ok?' correct':''}" data-j="${j}">${L[j]}. ${o.t}</button>`).join('')+'</div>':''}
+      <p class="discussion">${mc?'':ex.disc}</p>
+      <div class="row"><button class="setup"${mc?' disabled title="Choose an answer first"':''}>Set it up</button>
+      <button class="reveal"${mc?' disabled':''}>${T('reveal')}</button></div>`;
+    const setup=card.querySelector('.setup'), reveal=card.querySelector('.reveal');
+    setup.addEventListener('click',()=>applyCfg(ex.cfg));
+    reveal.addEventListener('click',()=>card.classList.toggle('revealed'));
+    if(mc){
+      // Choosing locks the answer and unlocks the run; feedback waits for "See what happened".
+      card.querySelectorAll('.opt').forEach(b=>b.addEventListener('click',()=>{
+        const j=+b.dataset.j, chosen=ex.opts[j], right=ex.opts.findIndex(o=>o.ok);
+        card.querySelectorAll('.opt').forEach(x=>x.disabled=true);
+        b.classList.add('chosen');
+        setup.disabled=false; setup.removeAttribute('title'); reveal.disabled=false;
+        card.querySelector('.discussion').innerHTML=chosen.ok?chosen.fb
+          :`${chosen.fb}<br><b class="verdict">Answer: ${L[right]}.</b> ${ex.opts[right].fb}`;
+      }));
+    }
     grid.appendChild(card);
   });
-})();
+}
+/* ---------- reading level switch ---------- */
+const LEVEL_KEY='jc-lab-level';
+function loadLevel(){   // last level this visitor chose, else Physics
+  try{ const v=localStorage.getItem(LEVEL_KEY); if(LEVELS.includes(v))return v; }catch(_){}
+  return 'physics';
+}
+function saveLevel(){ try{ localStorage.setItem(LEVEL_KEY,state.level); }catch(_){} }
+// Controls hidden at Explore go back to defaults, so nothing invisible
+// affects the run. Returns true if anything changed.
+function coerceForLevel(){
+  if(state.level!=='explore')return false;
+  let ch=false;
+  if(state.delta!==0){state.delta=0;ch=true;}
+  if(state.field==='sup'){state.field='fock';ch=true;}
+  if(state.qubit==='s'){state.qubit='g';ch=true;}
+  return ch;
+}
+// Everything visual that depends on the level (no change to the run itself).
+function applyLevelUI(){
+  document.body.dataset.level=state.level;
+  document.querySelectorAll('#level-tabs button').forEach(b=>b.classList.toggle('on',b.dataset.level===state.level));
+  applyTexts();
+  stageTexts();
+  buildExpCards();
+  $('view-title').textContent=T(state.view==='single'?'viewSingle':'viewEns');
+  $('ens-count').textContent=T('ensCount',state.ens.count);
+  syncControls();   // refresh value labels (units differ by level)
+}
+function setLevel(l){
+  if(!LEVELS.includes(l)||l===state.level)return;
+  state.level=l; saveLevel();
+  const changed=coerceForLevel();
+  applyLevelUI();
+  if(changed){ syncControls(); paramChanged(); }
+  else { if(state.view==='ens')drawEnsemble(); else {drawAll();updateReadouts();} writeHash(); }
+}
+document.querySelectorAll('#level-tabs button').forEach(b=>b.addEventListener('click',()=>setLevel(b.dataset.level)));
 
 /* ---------- shareable links ----------
    The whole setup lives in the URL after '#', e.g.
-   #stage=2&field=fock&n=6&qubit=g&g=1&delta=0&kappa=0.04&seed=20170808
+   #level=physics&stage=2&field=fock&n=6&qubit=g&g=1&delta=0&kappa=0.04&seed=20170808
    The '#' part works on GitHub Pages and from a file opened on disk.
    replaceState updates the address bar without adding history entries. */
 function writeHash(){
   const p=new URLSearchParams();
+  p.set('level',state.level);
   p.set('stage',state.stage);
   p.set('field',state.field);
   if(state.field==='fock')p.set('n',state.n0);
@@ -1065,9 +1345,9 @@ function syncControls(){   // push state into every control and its label
   $('k-n0').value=state.n0; $('v-n0').textContent=state.n0;
   $('k-a2').value=state.a2; $('v-a2').textContent=state.a2;
   $('k-n1').value=state.n1; $('k-n2').value=state.n2; $('v-sup').textContent=state.n1+' , '+state.n2;
-  $('k-gc').value=state.gc; $('v-gc').textContent=state.gc.toFixed(2)+' g₀';
-  $('k-delta').value=state.delta; $('v-delta').textContent=state.delta.toFixed(1)+' g₀';
-  $('k-kappa').value=state.kappa; $('v-kappa').textContent=state.kappa.toFixed(3)+' g₀';
+  $('k-gc').value=state.gc; $('v-gc').textContent=state.gc.toFixed(2)+unitG();
+  $('k-delta').value=state.delta; $('v-delta').textContent=state.delta.toFixed(1)+unitG();
+  $('k-kappa').value=state.kappa; $('v-kappa').textContent=state.kappa.toFixed(3)+unitG();
   $('seed').value=String(state.seed);
 }
 // Read the hash and apply it. Returns false if there is nothing to read.
@@ -1087,6 +1367,9 @@ function applyHash(){
   num('n','k-n0','n0'); num('a2','k-a2','a2'); num('n1','k-n1','n1'); num('n2','k-n2','n2');
   num('g','k-gc','gc'); num('delta','k-delta','delta'); num('kappa','k-kappa','kappa');
   if(h.has('seed')){const s=parseInt(h.get('seed')); if(Number.isFinite(s))state.seed=s;}
+  if(LEVELS.includes(h.get('level'))){state.level=h.get('level'); saveLevel();}
+  coerceForLevel();
+  applyLevelUI();
   syncControls();
   state.view='single';
   setStage(h.get('stage')==='1'?1:2);
@@ -1106,7 +1389,8 @@ $('btn-link').addEventListener('click',async()=>{
 // Only redraw the visible view: a hidden canvas has zero width and would be
 // resized to nothing.
 window.addEventListener('resize',()=>{if(state.view==='ens')drawEnsemble();else drawAll();});
-if(!applyHash()){ setStage(2); setView('single'); }
+state.level=loadLevel();
+if(!applyHash()){ applyLevelUI(); setStage(2); setView('single'); }
 </script>
 </body>
 </html>
