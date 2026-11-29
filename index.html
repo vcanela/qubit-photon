@@ -49,6 +49,9 @@ header .sub{color:var(--muted);font-size:13px;font-style:italic;font-family:var(
 /* ---------- reading levels ----------
    data-min="physics" marks controls hidden at the Explore level. */
 body[data-level="explore"] [data-min="physics"]{display:none !important}
+/* Stage-specific controls */
+body:not([data-stage="3"]) .only-s3{display:none !important}
+body[data-stage="3"] .not-s3{display:none !important}
 
 /* ---------- drawers ---------- */
 .drawer{display:none;border-bottom:1px solid var(--line);background:var(--panel);padding:18px 22px}
@@ -151,7 +154,7 @@ footer a{color:var(--muted)}
   <nav class="stage-tabs" aria-label="Stages">
     <button id="tab-s1" data-t="tab-s1">1 · Closed system</button>
     <button id="tab-s2" class="active" data-t="tab-s2">2 · Open cavity</button>
-    <button id="tab-s3" disabled title="Coming in the next build" data-t="tab-s3">3 · Micromaser</button>
+    <button id="tab-s3" data-t="tab-s3">3 · Micromaser</button>
   </nav>
   <div class="toplinks">
     <button id="btn-physics" aria-expanded="false" data-t="btn-physics">The physics</button>
@@ -183,6 +186,17 @@ footer a{color:var(--muted)}
       <h2>Why bother?</h2>
       <p>The master equation describes an <em>ensemble</em>. A trajectory describes <em>one experimental run, conditioned on its measurement record</em>. The two tell very different stories: a smooth exponential decay of ⟨n̂⟩ can be built entirely from jagged staircases. And the record acts back on the state — including the silences: not detecting a photon is information too, and the state updates on it.</p>
       <p>Companion reading: Carmichael, <i>An Open Systems Approach to Quantum Optics</i>; Haroche &amp; Raimond, <i>Exploring the Quantum</i>, ch. 4.</p>
+    </div>
+  </div>
+  <div class="physics-cols" data-t="drawer3" style="margin-top:18px;border-top:1px dashed var(--line);padding-top:16px">
+    <div>
+      <h2>Stage 3: micromaser</h2>
+      <p>Atoms are injected in |e⟩ one at a time, each coupled to the mode for a fixed time τ, and measured projectively as they leave; the field is conditioned on the result. Each atom arrives an exponential (or fixed) waiting time after the previous one leaves, so atoms never overlap. Cavity loss and photon counting continue throughout.</p>
+    </div>
+    <div>
+      <h2>Trapping states</h2>
+      <p>An atom meeting n photons leaves in |g⟩ with probability sin²(gτ√(n+1)). Trapping states satisfy gτ√(n<sub>t</sub>+1) = mπ; for gτ = π/√l, n<sub>t</sub> = lm² − 1. Multi-atom events, which can break a trapping state, are not modelled here.</p>
+      <p>Background: Filipowicz, Javanainen &amp; Meystre (1986); Meystre, Rempe &amp; Walther (1988); Canela, PhD thesis (2017), ch. 5.</p>
     </div>
   </div>
 </div>
@@ -237,7 +251,7 @@ footer a{color:var(--muted)}
         <input type="range" id="k-n1" min="0" max="20" step="1" value="3">
         <input type="range" id="k-n2" min="0" max="24" step="1" value="12">
       </div>
-      <div class="knob">
+      <div class="knob not-s3">
         <label data-t="lbl-qubit">Qubit</label>
         <div class="seg" id="seg-qubit">
           <button data-q="g" class="on" data-t="q-g">|g⟩</button>
@@ -247,9 +261,37 @@ footer a{color:var(--muted)}
       </div>
     </div>
 
+    <div class="card only-s3" id="card-pump">
+      <h2 data-t="pump-head">Atom beam</h2>
+      <div class="knob">
+        <label data-t="lbl-trap">Interaction time gτ</label>
+        <div class="seg" id="seg-trap">
+          <button data-trap="2" data-t="trap-2">π/√2</button>
+          <button data-trap="5" data-t="trap-5">π/√5</button>
+          <button data-trap="8" data-t="trap-8">π/√8</button>
+        </div>
+      </div>
+      <div class="knob" data-min="physics">
+        <label><span data-t="lbl-gtau">gτ</span> <span class="val" id="v-gtau">1.111</span></label>
+        <input type="range" id="k-gtau" min="0.3" max="3.2" step="0.01" value="1.11">
+      </div>
+      <p class="note" id="traps-note" style="margin:-4px 0 10px"></p>
+      <div class="knob">
+        <label><span data-t="lbl-rate">Atom rate R</span> <span class="val" id="v-rate">0.20</span></label>
+        <input type="range" id="k-rate" min="0.02" max="0.6" step="0.01" value="0.2">
+      </div>
+      <div class="knob" data-min="physics">
+        <label data-t="lbl-arr">Arrivals</label>
+        <div class="seg" id="seg-arr">
+          <button data-arr="random" class="on" data-t="arr-random">Random</button>
+          <button data-arr="regular" data-t="arr-regular">Regular</button>
+        </div>
+      </div>
+    </div>
+
     <div class="card">
       <h2 data-t="sys-head">System</h2>
-      <div class="knob">
+      <div class="knob not-s3">
         <label><span data-t="lbl-gc">Coupling g</span> <span class="val" id="v-gc">1.00 g₀</span></label>
         <input type="range" id="k-gc" min="0" max="1.5" step="0.05" value="1">
       </div>
@@ -257,9 +299,13 @@ footer a{color:var(--muted)}
         <label><span data-t="lbl-delta">Detuning Δ</span> <span class="val" id="v-delta">0.0 g₀</span></label>
         <input type="range" id="k-delta" min="-3" max="3" step="0.1" value="0">
       </div>
-      <div class="knob" id="knob-kappa">
+      <div class="knob not-s3" id="knob-kappa">
         <label><span data-t="lbl-kappa">Cavity loss κ</span> <span class="val" id="v-kappa">0.040 g₀</span></label>
         <input type="range" id="k-kappa" min="0" max="0.2" step="0.005" value="0.04">
+      </div>
+      <div class="knob only-s3">
+        <label><span data-t="lbl-kappa3">Cavity loss κ</span> <span class="val" id="v-kappa3">0.0005 g₀</span></label>
+        <input type="range" id="k-kappa3" min="0" max="0.01" step="0.0001" value="0.0005">
       </div>
       <p class="note" id="note-kappa">Photon energy decays at 2κ. Change any knob and the run restarts.</p>
     </div>
@@ -295,8 +341,16 @@ footer a{color:var(--muted)}
     <div id="view-single">
       <div class="toprow">
         <div class="card">
-          <h2><span data-t="pn-title">Photon number distribution P(n)</span> <span id="pn-sub" style="text-transform:none;letter-spacing:0;color:var(--muted)"></span></h2>
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+            <h2 style="margin:0"><span data-t="pn-title">Photon number distribution P(n)</span> <span id="pn-sub" style="text-transform:none;letter-spacing:0;color:var(--muted)"></span></h2>
+            <div class="viewtabs only-s3" id="pn-modes" style="margin-left:auto">
+              <button id="pn-now" class="on" data-t="pn-now">Now</button>
+              <button id="pn-avg" data-t="pn-avg">Long-run average</button>
+              <button id="pn-reset" data-t="pn-reset" title="Start the average again from now">Restart average</button>
+            </div>
+          </div>
           <canvas id="cv-pn" height="190"></canvas>
+          <p class="note" id="pn-avg-note" style="display:none" data-t="pn-avg-note">Time-averaged P(n) over this run (an ergodic estimate of the steady state). Dashed outline: Poisson with the same mean.</p>
         </div>
         <div class="card" id="gaugecard">
           <h2 data-t="gauge-title">No-click survival ⟨ψ|ψ⟩</h2>
@@ -308,6 +362,8 @@ footer a{color:var(--muted)}
             <span class="k" id="r-q-k" data-min="physics">Mandel Q</span><span class="v" id="r-q" data-min="physics">—</span>
             <span class="k" data-t="r-pe">P(e)</span><span class="v" id="r-pe">—</span>
             <span class="k">clicks</span><span class="v" id="r-clicks">0</span>
+            <span class="k only-s3" data-t="r-atoms">atoms</span><span class="v only-s3" id="r-atoms">0</span>
+            <span class="k only-s3" data-t="r-added">exits in |g⟩</span><span class="v only-s3" id="r-added">0</span>
           </div>
         </div>
       </div>
@@ -429,7 +485,7 @@ function buildProp(p,dt){
 const idx=(q,n)=>2*(q*(NMAX+1)+n);
 
 class Trajectory{
-  constructor(params, initSpec, seed){
+  constructor(params, initSpec, seed, pump=null){
     this.p={...params};
     this.rng=mulberry32(seed);
     this.psi=new Float64Array(2*2*(NMAX+1));
@@ -440,8 +496,58 @@ class Trajectory{
     this.prop=buildProp(this.p,DT);
     this.setInit(initSpec);
     this.r=this.rng();
+    if(pump)this.setupPump(pump);
     this.recordSample();
   }
+  /* ---------- Stage 3: the atom beam (micromaser) ----------
+     One atom at a time. An atom enters in |e⟩ (the qubit slot is in |g⟩ and
+     uncoupled between atoms), couples with strength gOn for τ = gτ/gOn,
+     then leaves and is measured: the state is projected onto |g⟩ (it left a
+     photon) or |e⟩ (it kept its energy), and the qubit slot is reset to |g⟩.
+     The next atom arrives an exponential (or fixed) waiting time after the
+     previous one leaves, so atoms never overlap.
+     pump: {gtau, R, regular, gOn} */
+  setupPump(pump){
+    this.pump={...pump, tau:pump.gtau/pump.gOn};
+    this.propOff=this.prop;                                // params.gc is 0 between atoms
+    this.propOn=buildProp({...this.p, gc:pump.gOn},DT);
+    this.atomIn=false;
+    this.atoms=[];          // {t, emitted} at each exit
+    this.atomCount=0; this.atomsG=0;
+    this.nextEvent=this.t+this.waitAtom();
+    this.pnAcc=new Float64Array(NMAX+1); this.accT=0;     // long-run (time-averaged) P(n)
+  }
+  waitAtom(){ return this.pump.regular?1/this.pump.R:-Math.log(1-this.rng())/this.pump.R; }
+  atomEvent(){
+    const psi=this.psi;
+    if(!this.atomIn){                                      // enter: |g,n⟩ → |e,n⟩
+      for(let n=0;n<=NMAX;n++){
+        const g=idx(0,n),e=idx(1,n);
+        psi[e]=psi[g]; psi[e+1]=psi[g+1]; psi[g]=0; psi[g+1]=0;
+      }
+      this.atomIn=true; this.atomCount++;
+      this.p.gc=this.pump.gOn; this.prop=this.propOn;
+      this.nextEvent=this.t+this.pump.tau;
+    } else {                                               // exit: measure the atom
+      let pg=0,pe=0;
+      for(let n=0;n<=NMAX;n++){
+        const g=idx(0,n),e=idx(1,n);
+        pg+=psi[g]*psi[g]+psi[g+1]*psi[g+1]; pe+=psi[e]*psi[e]+psi[e+1]*psi[e+1];
+      }
+      const emitted=this.rng()<pg/(pg+pe);
+      for(let n=0;n<=NMAX;n++){
+        const g=idx(0,n),e=idx(1,n);
+        if(emitted){ psi[e]=0; psi[e+1]=0; }
+        else { psi[g]=psi[e]; psi[g+1]=psi[e+1]; psi[e]=0; psi[e+1]=0; }
+      }
+      const nm=Math.sqrt(this.norm2()); for(let i=0;i<psi.length;i++)psi[i]/=nm;
+      this.r=this.rng();                                   // renormalised: fresh click threshold
+      this.atoms.push({t:this.t,emitted}); if(emitted)this.atomsG++;
+      this.atomIn=false; this.p.gc=0; this.prop=this.propOff;
+      this.nextEvent=this.t+this.waitAtom();
+    }
+  }
+  accumulate(h){ const pn=this.pn(); for(let n=0;n<=NMAX;n++)this.pnAcc[n]+=pn[n]*h; this.accT+=h; }
   setInit(spec){
     const psi=this.psi; psi.fill(0);
     // field amplitudes
@@ -528,7 +634,20 @@ class Trajectory{
     }
   }
   step(){
-    this.evolve(DT, this.prop);
+    let left=DT;
+    if(this.pump){
+      // Atom entries and exits happen at exact times inside the step.
+      while(this.t+left>this.nextEvent+1e-12){
+        const h=this.nextEvent-this.t;
+        if(h>1e-12){ this.evolve(h); this.accumulate(h); left-=h; }
+        this.t=this.nextEvent;                             // snap away rounding drift
+        this.atomEvent();
+      }
+    }
+    if(left>1e-12){
+      this.evolve(left, left===DT?this.prop:null);
+      if(this.pump)this.accumulate(left);
+    }
     this.stepCount++;
     if(this.stepCount%SAMPLE_EVERY===0) this.recordSample();
   }
@@ -556,7 +675,9 @@ class Trajectory{
   }
   recordSample(){
     const o=this.observables(),h=this.hist;
-    h.t.push(this.t);h.n.push(o.n);h.pe.push(o.pe);h.norm.push(o.norm2);
+    // Between atoms there is no atom to plot: NaN leaves a gap in the P(e) trace.
+    const pe=(this.pump&&!this.atomIn)?NaN:o.pe;
+    h.t.push(this.t);h.n.push(o.n);h.pe.push(pe);h.norm.push(o.norm2);
     if(h.t.length>4000){ // decimate: keep every 2nd point
       for(const k of ['t','n','pe','norm'])h[k]=h[k].filter((_,i)=>i%2===0);
     }
@@ -575,6 +696,14 @@ class Trajectory{
     f.prop=this.prop; // shared, params identical
     // conditional waiting-time record: r' uniform on (0, current norm)
     f.r=f.rng()*this.norm2();
+    if(this.pump){
+      f.pump=this.pump; f.propOn=this.propOn; f.propOff=this.propOff;
+      f.atomIn=this.atomIn; f.atoms=[]; f.atomCount=0; f.atomsG=0;
+      f.pnAcc=Float64Array.from(this.pnAcc); f.accT=this.accT;
+      // A random arrival is memoryless, so the branch may redraw its wait.
+      f.nextEvent=(this.atomIn||this.pump.regular)?this.nextEvent:f.t+f.waitAtom();
+      if(!f.atomIn)f.hist.pe=[NaN];
+    }
     return f;
   }
 }
@@ -654,6 +783,10 @@ const state={
   ens:null,            // set by newEnsemble() at boot
   showTheory:false,
   level:'physics',
+  // Stage 3 (micromaser)
+  trapL:8, gtau:Math.PI/Math.sqrt(8),   // gτ = π/√l when trapL is set
+  rate:0.2, arrivals:'random', kappa3:0.0005,
+  pnMode:'now',
 };
 
 /* ============================================================  READING LEVELS
@@ -751,6 +884,54 @@ const TEXT={
                  research:'<b>Closed system.</b> No loss, no detector, no randomness — every run is identical. Watch the qubit and field trade a quantum back and forth, and how a coherent field scrambles then revives the Rabi oscillation. When you are ready, open the cavity in Stage 2.'},
   'reveal':     {explore:'See what happened', research:'Discussion'},
 
+  /* Stage 3: micromaser */
+  'pump-head':  {explore:'Atom beam'},
+  'lbl-trap':   {explore:'Where should the box get stuck?', physics:'Interaction time (trapping presets)'},
+  'trap-2':     {explore:'at 1', physics:'trap n = 1'},
+  'trap-5':     {explore:'at 4', physics:'trap n = 4'},
+  'trap-8':     {explore:'at 7', physics:'trap n = 7'},
+  'lbl-gtau':   {physics:'gτ (coupling × time inside)'},
+  'trapsList':  {explore:'The box gets stuck at {v} photons.',
+                 physics:'Trapping states at n = {v}: an atom meeting that many photons makes whole Rabi cycles and leaves excited.',
+                 research:'Trapping states n<sub>t</sub> = lm² − 1 = {v}'},
+  'trapsNone':  {explore:'No stuck point at this setting.',
+                 physics:'No exact trapping states for this gτ.',
+                 research:'gτ ≠ π/√l: no exact trapping states.'},
+  'lbl-rate':   {explore:'How often atoms arrive', physics:'Atom rate R (per gt, after the last atom leaves)'},
+  'lbl-arr':    {physics:'Arrival times'},
+  'arr-random': {physics:'Random'},
+  'arr-regular':{physics:'Regular'},
+  'lbl-kappa3': {explore:'Leakiness'},
+  'noteKappa3': {explore:'Atoms add photons; leaks take them away. Changing anything restarts the run.',
+                 physics:'Gain from the atoms competes with loss at rate 2κn. Changing any setting restarts the run.',
+                 research:'Gain ∝ sin²(gτ√(n+1)) per atom competes with loss 2κn. Changing any knob restarts the run.'},
+  'banner3':    {explore:'<b>Atom beam.</b> High-energy atoms fly through the box one at a time. Each one may leave a photon behind, and leaks take photons away. Watch where the photon count settles, and how the atoms leave. The quick spikes are atoms borrowing a photon and handing it back during their trip.',
+                 physics:'<b>Micromaser.</b> Excited atoms cross the cavity one at a time, each interacting for the same time τ. Each atom is detected as it leaves: found in |g⟩, it added a photon; found in |e⟩, it did not. The spikes in ⟨n⟩ are atoms mid-transit: over a full Rabi cycle the photon is borrowed and returned.',
+                 research:'<b>Micromaser.</b> One atom at a time, injected in |e⟩, coupled for τ, measured projectively at exit. Spikes in ⟨n̂⟩ are mid-transit Rabi cycling. Overlapping atoms (multi-qubit events) are not modelled.'},
+  'r-atoms':    {explore:'atoms sent', physics:'atoms'},
+  'r-added':    {explore:'photons left by atoms', physics:'atoms out in |g⟩'},
+  'rowPhotons': {explore:'light', research:'photons'},
+  'rowAtoms':   {research:'atoms'},
+  'detCaption3':{explore:'top: photons escaping (red) · bottom: atoms leaving (amber = left a photon, blue = kept its energy)',
+                 physics:'top: photons detected · bottom: atoms detected leaving (amber = |g⟩, added a photon; blue = |e⟩, did not)',
+                 research:'top: photocounts · bottom: atom exits (amber |g⟩, blue |e⟩)'},
+  'pn-now':     {explore:'Now'},
+  'pn-avg':     {explore:'Whole run'},
+  'pn-reset':   {explore:'Start again'},
+  'pnAvgSub':   {explore:'average over the run = {v}', physics:'long-run ⟨n⟩ = {v}', research:'time-averaged ⟨n̂⟩ = {v}'},
+  'pn-avg-note':{explore:'Bars: how often each photon count appeared during this run. Dashed outline: laser light with the same average. Narrower than the laser means neater light.',
+                 physics:'Bars: time-averaged P(n) over this run. Dashed outline: a Poisson distribution (coherent, laser-like light) with the same mean. Narrower means sub-Poissonian, Q < 0.'},
+  'trapMark':   {explore:'stuck', physics:'trap', research:'n_t'},
+  'drawer3':{
+    explore:`<div><h2>Stage 3: the atom beam</h2>
+      <p>Atoms with high energy fly through the box one at a time. While inside, each one swaps energy back and forth with the light, just like in Stage 1. When it leaves, a detector checks it: if it now has low energy, it left a photon behind.</p></div>
+      <div><h2>Getting stuck</h2>
+      <p>How long each atom stays matters. For some photon counts the atom swaps its energy into the light and back again exactly, so it leaves still holding its energy and adds nothing. The box gets <b>stuck</b> at that count. Leaks take photons away, and the next atoms put them back.</p></div>`,
+    physics:`<div><h2>Stage 3: the micromaser</h2>
+      <p>Excited atoms cross the cavity one at a time, each interacting for the same time τ. An atom that meets n photons leaves in the ground state, having added a photon, with probability sin²(gτ√(n+1)).</p></div>
+      <div><h2>Trapping states</h2>
+      <p>When gτ√(n+1) is a whole multiple of π, that probability is zero: the atom completes whole Rabi cycles and leaves excited. These photon numbers are <b>trapping states</b>. With low loss the field locks onto one, giving light far more regular than a laser (Mandel Q close to −1).</p></div>`},
+
   /* explanation drawer */
   'drawer':{
     explore:`<div><h2>What’s in the box</h2>
@@ -795,15 +976,29 @@ function applyTexts(){
 }
 
 function currentParams(){
+  if(state.stage===3)return {gc:0, delta:state.delta, kappa:state.kappa3};  // coupling switches on per atom
   return {gc:state.gc, delta:state.delta, kappa:state.stage===1?0:state.kappa};
 }
 function currentInit(){
-  return {field:state.field, n0:state.n0, a2:state.a2, n1:state.n1, n2:state.n2, qubit:state.qubit};
+  return {field:state.field, n0:state.n0, a2:state.a2, n1:state.n1, n2:state.n2,
+          qubit:state.stage===3?'g':state.qubit};          // Stage 3: atoms bring the excitation
+}
+function currentPump(){
+  return state.stage===3?{gtau:state.gtau, R:state.rate, regular:state.arrivals==='regular', gOn:1}:null;
+}
+// Trapping states n = l·m² − 1, listed only when gτ = π/√l exactly.
+function trapList(){
+  if(!state.trapL)return [];
+  const out=[]; for(let m=1;;m++){const n=state.trapL*m*m-1; if(n>NMAX)break; out.push(n);} return out;
 }
 function resetTraj(){
-  state.traj=new Trajectory(currentParams(),currentInit(),state.seed>>>0);
+  state.traj=new Trajectory(currentParams(),currentInit(),state.seed>>>0,currentPump());
   state.branch=null; state.forkT=null;
   state.pnAxisMax=pnAxisMaxFor(state.traj);   // freeze the P(n) n-axis for this run
+  if(state.stage===3){                         // ...but make room for the field to grow
+    const nt=trapList().find(n=>n>=state.traj.observables().n-0.5);
+    state.pnAxisMax=Math.min(NMAX,Math.max(state.pnAxisMax,nt!=null?nt+3:12));
+  }
   $('leg-fork').style.display='none';
   drawAll();
   updateReadouts();
@@ -855,14 +1050,23 @@ function drawPn(){
   const [c,w,h]=ctx2d($('cv-pn'));
   const pad={l:34,r:10,t:8,b:24};
   const t=state.traj; if(!t)return;
-  const pn=t.pn();
+  const s3=state.stage===3, avg=s3&&state.pnMode==='avg'&&t.accT>0;
+  // Now: the current P(n). Long-run (Stage 3): time-averaged P(n) over the run.
+  const pn=avg?Array.from(t.pnAcc,v=>v/t.accT):t.pn();
+  let mean=0,m2=0; for(let n=0;n<=NMAX;n++){mean+=n*pn[n];m2+=n*n*pn[n];}
+  // Poisson with the same mean, for comparison in long-run mode
+  const pois=[]; if(avg){let q=Math.exp(-mean); for(let n=0;n<=NMAX;n++){pois.push(q); q*=mean/(n+1);}}
+  if(s3){   // the field grows in Stage 3: the axis may widen, never shrink (no breathing)
+    let hi=0; for(let n=NMAX;n>=0;n--){ if(pn[n]>1e-3){hi=n;break;} }
+    state.pnAxisMax=Math.min(NMAX,Math.max(state.pnAxisMax||12,hi+3));
+  }
   const nShow=Math.min(NMAX, state.pnAxisMax||12);
-  const pmax=Math.max(0.02,...pn);
+  const pmax=Math.max(0.02,...pn,...pois.slice(0,nShow+1))*(s3?1.12:1);   // Stage 3: room for trap labels
   const bw=(w-pad.l-pad.r)/(nShow+1);
   drawGrid(c,w,h,pad);
   // expectation marker
   const o=t.observables();
-  const xh=pad.l+(o.n+0.5)*bw;
+  const xh=pad.l+((avg?mean:o.n)+0.5)*bw;
   c.strokeStyle='#3a465e';c.setLineDash([3,3]);
   c.beginPath();c.moveTo(xh,pad.t);c.lineTo(xh,h-pad.b);c.stroke();c.setLineDash([]);
   c.fillStyle=css('--amber');
@@ -872,6 +1076,25 @@ function drawPn(){
     c.fillRect(pad.l+n*bw+1,h-pad.b-bh,Math.max(1,bw-2),bh);
   }
   c.globalAlpha=1;
+  // trapping-state markers, drawn over the bars so a tall bar can't hide them
+  if(s3){
+    c.strokeStyle=css('--green');c.fillStyle=css('--green');c.font='9.5px '+css('--mono');
+    c.setLineDash([2,3]);
+    for(const nt of trapList()){ if(nt>nShow)break;
+      const xt=pad.l+(nt+0.5)*bw;
+      c.beginPath();c.moveTo(xt,pad.t+12);c.lineTo(xt,h-pad.b);c.stroke();
+      c.fillText(T('trapMark'),xt-10,pad.t+9);
+    }
+    c.setLineDash([]);
+  }
+  if(avg){   // dashed outline: Poisson (coherent light) with the same mean
+    c.strokeStyle='#e9e5d8';c.globalAlpha=.75;c.setLineDash([3,2]);
+    for(let n=0;n<=nShow;n++){
+      const bh=(h-pad.t-pad.b)*(pois[n]/pmax); if(bh<0.5)continue;
+      c.strokeRect(pad.l+n*bw+1.5,h-pad.b-bh,Math.max(1,bw-3),bh);
+    }
+    c.setLineDash([]);c.globalAlpha=1;
+  }
   // axis labels
   c.fillStyle=css('--muted');c.font='10.5px '+css('--mono');
   const step=nShow>28?8:(nShow>14?4:2);
@@ -881,14 +1104,18 @@ function drawPn(){
   c.save();c.translate(11,h/2);c.rotate(-Math.PI/2);
   c.fillText('P(n)',-14,0);c.restore();
   c.fillText('n',w-pad.r-8,h-8);
-  $('pn-sub').textContent=T('pnSub',o.n.toFixed(2));
+  if(avg){
+    const Q=mean>1e-9?(m2-mean*mean-mean)/mean:0;
+    $('pn-sub').textContent=T('pnAvgSub',mean.toFixed(2))+(state.level==='explore'?'':`, Q = ${Q>=0?'+':''}${Q.toFixed(2)}`);
+  } else $('pn-sub').textContent=T('pnSub',o.n.toFixed(2));
+  $('pn-avg-note').style.display=avg?'':'none';
 }
 
 /* ---------- survival gauge ---------- */
 function drawGauge(){
   const [c,w,h]=ctx2d($('cv-gauge'));
   const t=state.traj;if(!t)return;
-  const closedNow=state.stage===1||state.kappa===0;
+  const closedNow=currentParams().kappa===0;
   $('gauge-note').style.display=closedNow?'none':'';
   if(closedNow){
     c.fillStyle=css('--muted');c.font='12px '+css('--sans');
@@ -927,7 +1154,7 @@ function axisTEnd(){
   const a=state.traj?state.traj.t:0;
   const b=state.branch?state.branch.t:0;
   const raw=Math.max(a,b);
-  const step=10;                          // window grows in jumps of 10 gt
+  const step=raw<=100?10:raw<=1000?100:500;   // window grows in jumps (Stage 3 runs long)
   return Math.max(step, Math.ceil(raw/step)*step);
 }
 function stripDraw(cvId, series, color, opts={}){
@@ -961,9 +1188,11 @@ function stripDraw(cvId, series, color, opts={}){
   }
   for(const s of series){
     c.strokeStyle=s.color;c.lineWidth=1.6;c.beginPath();
+    let pen=false;   // NaN = no value (e.g. no atom in the cavity): lift the pen
     for(let i=0;i<s.t.length;i++){
-      const px=x(s.t[i]),py=y(s.y[i]);
-      i===0?c.moveTo(px,py):c.lineTo(px,py);
+      const v=s.y[i]; if(!(v===v)){pen=false;continue;}
+      const px=x(s.t[i]),py=y(v);
+      pen?c.lineTo(px,py):c.moveTo(px,py); pen=true;
     }
     c.stroke();c.lineWidth=1;
   }
@@ -988,26 +1217,47 @@ function drawStrips(){
   drawClicksStrip();
 }
 function drawClicksStrip(){
-  const [c,w,h]=ctx2d($('cv-clicks'));
+  const cv=$('cv-clicks'), s3=state.stage===3;
+  // Stage 3 adds a row for atoms leaving, so the strip grows taller.
+  cv._logicalH=s3?(state.branch?112:76):56;
+  const [c,w,h]=ctx2d(cv);
   const pad={l:38,r:10,t:6,b:18};
   drawGrid(c,w,h,pad);
   const t=state.traj;if(!t)return;
   const tEnd=axisTEnd();
   const x=v=>pad.l+(w-pad.l-pad.r)*(v/tEnd);
-  const rows=[{tr:t,y0:pad.t+4,y1:h-pad.b-4,base:css('--red')}];
+  // rows: photons (main), [atoms (main)], [photons (branch)], [atoms (branch)]
+  const rows=[{tr:t,kind:'ph',base:css('--red')}];
+  if(s3)rows.push({tr:t,kind:'at'});
   if(state.branch){
-    rows[0].y1=pad.t+(h-pad.t-pad.b)/2-2;
-    rows.push({tr:state.branch,y0:pad.t+(h-pad.t-pad.b)/2+2,y1:h-pad.b-2,base:css('--violet')});
+    rows.push({tr:state.branch,kind:'ph',base:css('--violet')});
+    if(s3)rows.push({tr:state.branch,kind:'at'});
   }
-  for(const r of rows){
-    for(const cl of r.tr.clicks){
-      c.strokeStyle=cl.manual?css('--green'):r.base;c.lineWidth=1.6;
-      c.beginPath();c.moveTo(x(cl.t),r.y0);c.lineTo(x(cl.t),r.y1);c.stroke();
+  const H=(h-pad.t-pad.b)/rows.length;
+  rows.forEach((r,i)=>{
+    const y0=pad.t+i*H+2, y1=pad.t+(i+1)*H-2;
+    if(s3){   // row label
+      c.fillStyle=css('--muted');c.font='9px '+css('--mono');
+      c.fillText(T(r.kind==='ph'?'rowPhotons':'rowAtoms'),2,(y0+y1)/2+3);
     }
-  }
+    c.lineWidth=1.6;
+    if(r.kind==='ph'){
+      for(const cl of r.tr.clicks){
+        c.strokeStyle=cl.manual?css('--green'):r.base;
+        c.beginPath();c.moveTo(x(cl.t),y0);c.lineTo(x(cl.t),y1);c.stroke();
+      }
+    } else {
+      // amber: left in |g⟩ (added a photon); blue: left in |e⟩ (kept its energy)
+      for(const a of r.tr.atoms){
+        c.strokeStyle=a.emitted?css('--amber'):css('--cyan');
+        const ym=(y0+y1)/2;
+        c.beginPath();c.moveTo(x(a.t),a.emitted?y0:ym);c.lineTo(x(a.t),a.emitted?ym:y1);c.stroke();
+      }
+    }
+  });
   c.lineWidth=1;
   c.fillStyle=css('--muted');c.font='10.5px '+css('--mono');
-  c.fillText(T('detCaption'),pad.l,h-5);
+  c.fillText(T(s3?'detCaption3':'detCaption'),pad.l,h-5);
 }
 
 /* ---------- ensemble ----------
@@ -1118,8 +1368,10 @@ function updateReadouts(){
   $('r-t').textContent=t.t.toFixed(1);
   $('r-n').textContent=o.n.toFixed(2);
   $('r-q').textContent=(o.Q>=0?'+':'')+o.Q.toFixed(2);
-  $('r-pe').textContent=o.pe.toFixed(2);
+  // Stage 3 between atoms: there is no atom to report on.
+  $('r-pe').textContent=(t.pump&&!t.atomIn)?'—':o.pe.toFixed(2);
   $('r-clicks').textContent=String(t.clicks.length);
+  if(t.pump){ $('r-atoms').textContent=String(t.atomCount); $('r-added').textContent=String(t.atomsG); }
 }
 function drawAll(){drawPn();drawGauge();drawStrips();}
 let rafId=null;
@@ -1225,26 +1477,64 @@ $('ens-clear').addEventListener('click',clearEnsemble);
 
 $('tab-s1').addEventListener('click',()=>setStage(1));
 $('tab-s2').addEventListener('click',()=>setStage(2));
+// Entering Stage 3 from the tab starts with an empty cavity, the usual
+// micromaser starting point. (Links and experiments set their own state.)
+$('tab-s3').addEventListener('click',()=>{
+  if(state.stage!==3){ state.field='fock'; state.n0=0; syncControls(); }
+  setStage(3);
+});
 // Text that depends on both the stage and the level.
 function stageTexts(){
-  const closed=state.stage===1;
-  $('note-kappa').innerHTML=T(closed?'noteKappa1':'noteKappa2');
-  const banner=$('stage-banner');
-  banner.classList.toggle('show',closed);
-  banner.innerHTML=closed?T('banner1'):'';
+  const st=state.stage;
+  $('note-kappa').innerHTML=T(st===1?'noteKappa1':st===3?'noteKappa3':'noteKappa2');
+  const banner=$('stage-banner'), b=st===1?'banner1':st===3?'banner3':null;
+  banner.classList.toggle('show',!!b);
+  banner.innerHTML=b?T(b):'';
 }
 function setStage(s){
+  const prev=state.stage;
   state.stage=s;
-  $('tab-s1').classList.toggle('active',s===1);
-  $('tab-s2').classList.toggle('active',s===2);
+  document.body.dataset.stage=s;
+  [1,2,3].forEach(k=>$('tab-s'+k).classList.toggle('active',s===k));
   const closed=s===1;
   $('k-kappa').disabled=closed;
   $('card-actions').style.display=closed?'none':'';
   $('card-clicks').style.display=closed?'none':'';
-  $('viewtabs').style.display=closed?'none':'flex';
+  $('viewtabs').style.display=s===2?'flex':'none';     // ensemble view: Stage 2 only
+  // Stage 3 runs over hundreds of gt: faster default and a wider speed range.
+  // Each side keeps its own speed, so leaving Stage 3 restores the old one.
+  const sp=$('k-speed');
+  if(s===3){ sp.max=120; if(prev!==3){ state.speedOther=state.speed; state.speed=state.speed3??20; } }
+  else { sp.max=24; if(prev===3){ state.speed3=state.speed; state.speed=state.speedOther??4; } state.speed=Math.min(state.speed,24); }
+  sp.value=state.speed; $('v-speed').textContent=(state.speed/4)+'×';
+  if(s!==3)state.pnMode='now';
   stageTexts();
   if(state.view==='ens')setView('single');
   paramChanged();
+}
+
+/* ---------- Stage 3 controls ---------- */
+segWire('seg-trap','trap',v=>{ state.trapL=+v; state.gtau=Math.PI/Math.sqrt(+v); syncControls(); paramChanged(); });
+$('k-gtau').addEventListener('input',e=>{ state.trapL=null; state.gtau=parseFloat(e.target.value); syncControls(); paramChanged(); });
+knobWire('k-rate','v-rate',v=>v.toFixed(2),'rate');
+knobWire('k-kappa3','v-kappa3',v=>v.toFixed(4)+unitG(),'kappa3');
+segWire('seg-arr','arr',v=>{ state.arrivals=v; paramChanged(); });
+function setPnMode(m){
+  state.pnMode=m;
+  $('pn-now').classList.toggle('on',m==='now'); $('pn-avg').classList.toggle('on',m==='avg');
+  drawPn();
+}
+$('pn-now').addEventListener('click',()=>setPnMode('now'));
+$('pn-avg').addEventListener('click',()=>setPnMode('avg'));
+$('pn-reset').addEventListener('click',()=>{
+  const t=state.traj; if(!t||!t.pump)return;
+  t.pnAcc.fill(0); t.accT=0; setPnMode('avg');
+});
+// The trapping-state note under the interaction-time control.
+function trapsNote(){
+  const L=trapList();
+  // Explore names only the first stuck point; higher ones are out of reach in practice.
+  $('traps-note').innerHTML=L.length?T('trapsList',L.slice(0,state.level==='explore'?1:4).join(', ')):T('trapsNone');
 }
 
 /* ---------- drawers ---------- */
@@ -1287,6 +1577,22 @@ const EXP_RESEARCH=[
  q:'Keep g = 0, κ = 0.05, Fock |9⟩. Switch to the Ensemble view. Add 1 trajectory, then 10, then 100. <em>Predict:</em> what curve does the mean approach, and why is no single trajectory anywhere near it?',
  disc:'The mean converges to the smooth exponential ⟨n̂⟩ = 9e^{−2κt} — the master-equation result — even though every individual run is a staircase that never once follows it. The density operator describes the ensemble; the trajectory describes what one detector actually saw. Both are true. Neither is the other.',
  cfg:{stage:2,field:'fock',n0:9,qubit:'g',gc:0,delta:0,kappa:0.05,view:'ens'}},
+{stage:3,title:'Higher-order trapping',
+ q:'gτ = π/√2 gives trapping states n<sub>t</sub> = 2m² − 1 = 1, 7, 17, 31. Start the field in |3⟩, above the m = 1 trap. <em>Predict:</em> where does the photon number go?',
+ disc:'Up to n<sub>t</sub> = 7, the m = 2 trapping state. From n = 3 the gain sin²(π√((n+1)/2)) stays nonzero (0.93, 0.94, 0.56, 0.15 for n = 3…6) until gτ√8 = 2π at n = 7. Pumping alone never carries the field up through a trapping state; only loss can carry it down past one. The trapping states partition the photon-number ladder.',
+ cfg:{stage:3,field:'fock',n0:3,trap:2,rate:0.2,kappa3:0.0005}},
+{stage:3,title:'Two stable points',
+ q:'gτ = 2.9 is not a trapping value, R = 0.5, κ = 0.006. Raise the Speed, run for a few thousand gt, and watch ⟨n̂⟩; then view the Long-run average. <em>Predict:</em> one peak in P(n), or two?',
+ disc:'Two. The gain sin²(gτ√(n+1)) nearly vanishes where gτ√(n+1) ≈ 2π and 3π, i.e. near n ≈ 4 and n ≈ 10, so gain and loss balance at two places. The trajectory dwells near one, then a run of lucky (or unlucky) atoms and photocounts carries it to the other: micromaser bistability. The fraction of time spent near each varies from run to run; try a few seeds.',
+ cfg:{stage:3,field:'fock',n0:0,gtau:2.9,rate:0.5,kappa3:0.006}},
+{stage:3,title:'What an atom tells you',
+ q:'Start in a coherent state |α|² = 4 with gτ = π/√8. Lower the Speed and watch P(n) each time one of the first few atoms leaves (Pause helps). <em>Predict:</em> how does an |e⟩ result reshape P(n), compared with a |g⟩ result?',
+ disc:'Neglecting loss during the transit, an |e⟩ result multiplies P(n) by cos²(gτ√(n+1)) and renormalises; a |g⟩ result moves weight up by one, P(n+1) ∝ sin²(gτ√(n+1)) P(n). Each exit is a measurement that sculpts the photon distribution. At a trapping state an |e⟩ result is certain and carries no information at all.',
+ cfg:{stage:3,field:'coh',a2:4,trap:8,rate:0.2,kappa3:0.0005}},
+{stage:3,title:'Knocked out of the trap',
+ q:'Start in |7⟩ with gτ = π/√8. Press <em>Steal a photon now</em>. <em>Predict:</em> how long until the field is back at 7, and what does the atom record show meanwhile?',
+ disc:'From n = 6 an atom adds a photon with probability sin²(π√(7/8)) ≈ 0.04, so refilling takes about 25 atoms on average (≈ 150 gt here). The atom record shows a long run of |e⟩ exits ending in a single |g⟩. The trap is easy to stay in but slow to re-enter from just below.',
+ cfg:{stage:3,field:'fock',n0:7,trap:8,rate:0.2,kappa3:0.0005}},
 ];
 const EXP_PHYSICS=[
 {stage:1,title:'Something from nothing',
@@ -1313,6 +1619,22 @@ const EXP_PHYSICS=[
  q:'Same settings, Ensemble view. Add 1 trajectory, then 10, then 100. <em>Predict:</em> what curve does the average approach, and why does no single run follow it?',
  disc:'The average approaches the smooth exponential ⟨n⟩ = 9e<sup>−2κt</sup>, the standard prediction, even though every run is a staircase. The smooth curve predicts the average over many experiments; a single trajectory is what one detector actually records.',
  cfg:EXP_RESEARCH[5].cfg},
+{stage:3,title:'Trapping at n = 1',
+ q:'Interaction time gτ = π/√2, cavity empty. An excited atom that meets n photons leaves a photon behind with probability sin²(gτ√(n+1)). <em>Predict:</em> where does the photon number settle, and why?',
+ disc:'At n = 1, gτ√2 = π: the atom completes exactly one full Rabi cycle and leaves excited, so it cannot add a photon. The field is trapped at n = 1 until a photon leaks out, and then the next atom refills it. Watch the atom record: after the first photon, the atoms leave in |e⟩.',
+ cfg:{stage:3,field:'fock',n0:0,trap:2,rate:0.2,kappa3:0.0005}},
+{stage:3,title:'Reading the atom record',
+ q:'Trapping preset n = 7, cavity empty. Run, and watch the atom row of the detector record as the field climbs. <em>Predict:</em> how often do atoms leave in |g⟩ early on, and near n = 7?',
+ disc:'Early on most atoms leave in |g⟩ (sin² ≈ 0.8 to 1 for n ≤ 2), so most add a photon. Near n = 6 the probability is only 4%, and at n = 7 it is zero. The atoms are a second measurement record: every |g⟩ detection tells you a photon was added.',
+ cfg:{stage:3,field:'fock',n0:0,trap:8,rate:0.2,kappa3:0.0005}},
+{stage:3,title:'Sub-Poissonian light',
+ q:'Same settings. Let the field settle near n = 7, press <em>Restart average</em>, wait a while, then look at the Long-run average. <em>Predict:</em> the sign of Mandel Q, and how P(n) compares with coherent light of the same mean.',
+ disc:'Q is close to −1 (around −0.9 or lower), and P(n) is far narrower than the Poisson outline. Coherent light has Q = 0; Q < 0 is sub-Poissonian and has no classical explanation. The trapping state pins the photon number, which is how a micromaser can produce near-Fock states.',
+ cfg:{stage:3,field:'fock',n0:0,trap:8,rate:0.2,kappa3:0.0005}},
+{stage:3,title:'A leakier box',
+ q:'Trapping preset n = 7, but κ ten times larger (0.005). <em>Predict:</em> will the field still reach n = 7?',
+ disc:'Rarely. Near n = 6 an atom adds a photon only 4% of the time, while photons now leak at 2κn ≈ 0.06 per unit gt. Gain and loss balance lower down, around n ≈ 5. The steady state is set by the competition between gain and loss.',
+ cfg:{stage:3,field:'fock',n0:0,trap:8,rate:0.2,kappa3:0.005}},
 ];
 const EXP_EXPLORE=[
 {stage:1,title:'Ping-pong with a photon',
@@ -1355,18 +1677,57 @@ const EXP_EXPLORE=[
   {t:'A flat line.',
    fb:'Every run loses photons, so the average must fall too.'}],
  cfg:{stage:2,field:'fock',n0:9,qubit:'g',gc:0,delta:0,kappa:0.05,view:'ens'}},
+{stage:3,title:'Stuck at one',
+ q:'High-energy atoms fly through an empty box one after another. This setting makes the box “stuck at 1”. What happens to the photon count as more and more atoms pass through?',
+ opts:[
+  {t:'It keeps rising: every atom adds a photon.',
+   fb:'Atoms only add a photon if the timing is right. Watch the atom row: after the first photon, they leave still holding their energy.'},
+  {t:'It rises to 1 and stays there.', ok:true,
+   fb:'Yes. With one photon in the box, each atom swaps its energy into the light and back again, exactly once, during its trip. It leaves still holding its energy, so the count stays at 1. Physicists call this a trapping state.'},
+  {t:'It goes up and down at random.',
+   fb:'Look again: once the box has a photon, nothing changes until a photon leaks out, and then the next atom puts it back.'}],
+ cfg:{stage:3,field:'fock',n0:0,trap:2,rate:0.2,kappa3:0.0005}},
+{stage:3,title:'Building a seven',
+ q:'Now the box gets stuck at 7. It starts empty. How does the photon count climb?',
+ opts:[
+  {t:'At a steady pace, one photon per atom.',
+   fb:'The first atoms almost always add a photon, but later ones rarely do.'},
+  {t:'Quickly at first, then slower and slower until it stops at 7.', ok:true,
+   fb:'Yes. The more photons in the box, the less likely each atom is to leave one behind: watch the amber marks in the atom row thin out. At 7 they stop completely.'},
+  {t:'Slowly at first, then faster and faster.',
+   fb:'It is the other way round: the first few photons come easily.'}],
+ cfg:{stage:3,field:'fock',n0:0,trap:8,rate:0.2,kappa3:0.0005}},
+{stage:3,title:'Neater than a laser',
+ q:'Let the box fill up and settle near 7, press <em>Start again</em> above the photon chart, wait a while, then choose <em>Whole run</em>. The dashed outline shows laser light with the same average. Which is narrower?',
+ opts:[
+  {t:'The laser light.',
+   fb:'Look at the bars: they crowd onto one or two counts, while the laser outline spreads over many.'},
+  {t:'The atom-beam light.', ok:true,
+   fb:'Yes. The atom beam keeps the count pinned near 7, so it spreads far less than laser light with the same average. Light this neat is called sub-Poissonian, and it can only be explained with photons.'},
+  {t:'They are the same.',
+   fb:'Compare the widths: the bars are much narrower than the dashed outline.'}],
+ cfg:{stage:3,field:'fock',n0:0,trap:8,rate:0.2,kappa3:0.0005}},
 ];
 const EXPERIMENTS={explore:EXP_EXPLORE, physics:EXP_PHYSICS, research:EXP_RESEARCH};
 function applyCfg(cfg){
-  setStage(cfg.stage);
-  state.field=cfg.field;segSet('seg-field','f',cfg.field);fieldKnobs();
-  if(cfg.n0!=null){state.n0=cfg.n0;$('k-n0').value=cfg.n0;$('v-n0').textContent=cfg.n0;}
-  if(cfg.a2!=null){state.a2=cfg.a2;$('k-a2').value=cfg.a2;$('v-a2').textContent=cfg.a2;}
-  state.qubit=cfg.qubit;segSet('seg-qubit','q',cfg.qubit);
-  state.gc=cfg.gc;$('k-gc').value=cfg.gc;$('v-gc').textContent=cfg.gc.toFixed(2)+unitG();
-  state.delta=cfg.delta;$('k-delta').value=cfg.delta;$('v-delta').textContent=cfg.delta.toFixed(1)+unitG();
-  if(cfg.kappa!=null){state.kappa=cfg.kappa;$('k-kappa').value=cfg.kappa;$('v-kappa').textContent=cfg.kappa.toFixed(3)+unitG();}
+  setRunning(false);
+  state.field=cfg.field;
+  if(cfg.n0!=null)state.n0=cfg.n0;
+  if(cfg.a2!=null)state.a2=cfg.a2;
+  state.qubit=cfg.qubit??'g';
+  state.gc=cfg.gc??1;
+  state.delta=cfg.delta??0;
+  if(cfg.kappa!=null)state.kappa=cfg.kappa;
+  // Stage 3: trap = l gives gτ = π/√l exactly; gtau gives any other value.
+  if(cfg.trap!=null){state.trapL=cfg.trap; state.gtau=Math.PI/Math.sqrt(cfg.trap);}
+  else if(cfg.gtau!=null){state.trapL=null; state.gtau=cfg.gtau;}
+  if(cfg.rate!=null)state.rate=cfg.rate;
+  if(cfg.kappa3!=null)state.kappa3=cfg.kappa3;
+  if(cfg.stage===3)state.arrivals=cfg.arrivals??'random';
+  syncControls();
   state.showTheory=false;   // don't give away the answer to a predict-first experiment
+  state.pnMode='now'; setPnMode('now');
+  setStage(cfg.stage);      // restarts the run with the new settings
   clearEnsemble();
   resetTraj();
   if(cfg.view==='ens')setView('ens');else setView(state.stage===1?'single':'single');
@@ -1420,6 +1781,8 @@ function coerceForLevel(){
   if(state.delta!==0){state.delta=0;ch=true;}
   if(state.field==='sup'){state.field='fock';ch=true;}
   if(state.qubit==='s'){state.qubit='g';ch=true;}
+  if(state.stage===3&&!state.trapL){state.trapL=8;state.gtau=Math.PI/Math.sqrt(8);ch=true;}  // presets only
+  if(state.arrivals!=='random'){state.arrivals='random';ch=true;}
   return ch;
 }
 // Everything visual that depends on the level (no change to the run itself).
@@ -1456,10 +1819,15 @@ function writeHash(){
   if(state.field==='fock')p.set('n',state.n0);
   if(state.field==='coh')p.set('a2',state.a2);
   if(state.field==='sup'){p.set('n1',state.n1);p.set('n2',state.n2);}
-  p.set('qubit',state.qubit);
-  p.set('g',state.gc);
+  if(state.stage!==3){ p.set('qubit',state.qubit); p.set('g',state.gc); }
   p.set('delta',state.delta);
   if(state.stage===2)p.set('kappa',state.kappa);
+  if(state.stage===3){
+    if(state.trapL)p.set('trap',state.trapL); else p.set('gt',state.gtau);
+    p.set('rate',state.rate);
+    p.set('k3',state.kappa3);
+    if(state.arrivals==='regular')p.set('arr','regular');
+  }
   p.set('seed',state.seed);
   if(state.view==='ens'){
     p.set('view','ens');
@@ -1477,6 +1845,14 @@ function syncControls(){   // push state into every control and its label
   $('k-delta').value=state.delta; $('v-delta').textContent=state.delta.toFixed(1)+unitG();
   $('k-kappa').value=state.kappa; $('v-kappa').textContent=state.kappa.toFixed(3)+unitG();
   $('seed').value=String(state.seed);
+  // Stage 3
+  segSet('seg-trap','trap',state.trapL?String(state.trapL):'');
+  $('k-gtau').value=state.gtau;
+  $('v-gtau').textContent=state.gtau.toFixed(3)+(state.trapL?` (π/√${state.trapL})`:'');
+  $('k-rate').value=state.rate; $('v-rate').textContent=state.rate.toFixed(2);
+  $('k-kappa3').value=state.kappa3; $('v-kappa3').textContent=state.kappa3.toFixed(4)+unitG();
+  segSet('seg-arr','arr',state.arrivals);
+  trapsNote();
 }
 // Read the hash and apply it. Returns false if there is nothing to read.
 // Unknown or out-of-range values are ignored or clamped by the sliders.
@@ -1494,13 +1870,21 @@ function applyHash(){
   };
   num('n','k-n0','n0'); num('a2','k-a2','a2'); num('n1','k-n1','n1'); num('n2','k-n2','n2');
   num('g','k-gc','gc'); num('delta','k-delta','delta'); num('kappa','k-kappa','kappa');
+  num('rate','k-rate','rate'); num('k3','k-kappa3','kappa3');
+  const tl=parseInt(h.get('trap'));
+  if(Number.isFinite(tl)&&tl>=1&&tl<=40){state.trapL=tl; state.gtau=Math.PI/Math.sqrt(tl);}
+  else if(h.has('gt')){const v=Number(h.get('gt')); if(Number.isFinite(v)&&v>0&&v<=10){state.trapL=null; state.gtau=v;}}
+  state.arrivals=h.get('arr')==='regular'?'regular':'random';
   if(h.has('seed')){const s=parseInt(h.get('seed')); if(Number.isFinite(s))state.seed=s;}
   if(LEVELS.includes(h.get('level'))){state.level=h.get('level'); saveLevel();}
+  const st=h.get('stage'), newStage=st==='1'?1:st==='3'?3:2, prevStage=state.stage;
+  state.stage=newStage;      // the level resets need to know the stage...
   coerceForLevel();
+  state.stage=prevStage;     // ...but setStage must see where we came from
   applyLevelUI();
   syncControls();
   state.view='single';
-  setStage(h.get('stage')==='1'?1:2);
+  setStage(newStage);
   // Stage 1 has no ensemble view (nothing random to average over).
   state.showTheory=h.get('theory')==='1';
   setView(h.get('view')==='ens'&&state.stage===2?'ens':'single');
