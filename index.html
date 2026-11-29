@@ -16,6 +16,8 @@
   --muted:#7e8ca3;
   --amber:#f2a33c;      /* field / photon trace */
   --cyan:#5ac8e0;       /* qubit trace */
+  --cyan2:#7d93f2;      /* a second atom inside at the same time */
+  --cyan3:#b5ecf7;      /* a third */
   --violet:#b48ce0;     /* fork branch */
   --red:#e05a5a;        /* jumps / clicks */
   --green:#7ec97e;      /* photons stolen by hand */
@@ -191,11 +193,12 @@ footer a{color:var(--muted)}
   <div class="physics-cols" data-t="drawer3" style="margin-top:18px;border-top:1px dashed var(--line);padding-top:16px">
     <div>
       <h2>Stage 3: micromaser</h2>
-      <p>Atoms are injected in |e⟩ one at a time, each coupled to the mode for a fixed time τ, and measured projectively as they leave; the field is conditioned on the result. Each atom arrives an exponential (or fixed) waiting time after the previous one leaves, so atoms never overlap. Cavity loss and photon counting continue throughout.</p>
+      <p>Atoms are injected in |e⟩, each coupled to the mode with the same g for a fixed time τ, and measured projectively as they leave; the field is conditioned on the result. With Random or Regular arrivals each atom arrives an exponential (or fixed) waiting time after the previous one leaves, so atoms never overlap. With Overlapping arrivals the entry times form a Poisson process of rate R, so the number inside, N(t), fluctuates with mean Rτ (Poissonian pumping); up to five atoms are modelled. Cavity loss and photon counting continue throughout.</p>
+      <p>Multi-atom dynamics use the basis |s, n⟩ with s the excitation pattern of the atoms inside. H conserves popcount(s) + n, so evolution is block by block, by matrix exponential: still exact. Photon numbers are simulated up to n = 80.</p>
     </div>
     <div>
       <h2>Trapping states</h2>
-      <p>An atom meeting n photons leaves in |g⟩ with probability sin²(gτ√(n+1)). Trapping states satisfy gτ√(n<sub>t</sub>+1) = mπ; for gτ = π/√l, n<sub>t</sub> = lm² − 1. Multi-atom events, which can break a trapping state, are not modelled here.</p>
+      <p>An atom meeting n photons leaves in |g⟩ with probability sin²(gτ√(n+1)). Trapping states satisfy gτ√(n<sub>t</sub>+1) = mπ; for gτ = π/√l, n<sub>t</sub> = lm² − 1. They exist only for one atom at a time. Two atoms entering together oscillate at the collective frequency g√(4n+6), and the first leaves in |g⟩ with probability up to 0.108, 0.035, 0.016 and 0.009 at the first four traps for gτ = π/√2; the escape probability is largest for a short delay between the two and vanishes as the delay approaches τ.</p>
       <p>Background: Filipowicz, Javanainen &amp; Meystre (1986); Meystre, Rempe &amp; Walther (1988); Canela, PhD thesis (2017), ch. 5.</p>
     </div>
   </div>
@@ -285,7 +288,9 @@ footer a{color:var(--muted)}
         <div class="seg" id="seg-arr">
           <button data-arr="random" class="on" data-t="arr-random">Random</button>
           <button data-arr="regular" data-t="arr-regular">Regular</button>
+          <button data-arr="overlap" data-t="arr-overlap">Overlapping</button>
         </div>
+        <p class="note" style="margin-top:6px" data-t="arrNote">Random and Regular send one atom at a time. Overlapping lets atoms arrive whenever they like, so several can share the cavity.</p>
       </div>
     </div>
 
@@ -350,6 +355,7 @@ footer a{color:var(--muted)}
             </div>
           </div>
           <canvas id="cv-pn" height="190"></canvas>
+          <p class="note" id="pn-limit" style="display:none;color:var(--red)"></p>
           <p class="note" id="pn-avg-note" style="display:none" data-t="pn-avg-note">Time-averaged P(n) over this run (an ergodic estimate of the steady state). Dashed outline: Poisson with the same mean.</p>
         </div>
         <div class="card" id="gaugecard">
@@ -362,6 +368,7 @@ footer a{color:var(--muted)}
             <span class="k" id="r-q-k" data-min="physics">Mandel Q</span><span class="v" id="r-q" data-min="physics">—</span>
             <span class="k" data-t="r-pe">P(e)</span><span class="v" id="r-pe">—</span>
             <span class="k">clicks</span><span class="v" id="r-clicks">0</span>
+            <span class="k" id="r-inside-k" style="display:none" data-t="r-inside">atoms inside</span><span class="v" id="r-inside" style="display:none">0</span>
             <span class="k only-s3" data-t="r-atoms">atoms</span><span class="v only-s3" id="r-atoms">0</span>
             <span class="k only-s3" data-t="r-added">exits in |g⟩</span><span class="v only-s3" id="r-added">0</span>
           </div>
@@ -423,9 +430,36 @@ footer a{color:var(--muted)}
    Excitation-conserving blocks: {|e,m-1>, |g,m>}, m=1..NMAX.
    H_eff = Δσ+σ- + gc(a†σ- + aσ+) - iκ a†a   (units: g0=1)
    ============================================================ */
-const NMAX = 56;
+const NMAX = 80;
 const DT = 0.02;               // base step in gt
 const SAMPLE_EVERY = 5;        // history sample = 0.1 gt
+const HIST_CAP = 40000;        // samples kept before the record is compressed
+
+/* The plotted history. Each series y has optional lo/hi companions: when the
+   record grows past HIST_CAP, neighbouring samples are merged in pairs, but
+   the lowest and highest values of each pair are kept, so short events (an
+   atom's spike in ⟨n⟩) survive in the old record as an envelope. */
+function newHist(keys){ const h={t:[],keys,lo:null,hi:null}; for(const k of keys)h[k]=[]; return h; }
+const nanMin=(a,b)=>a===a?(b===b?Math.min(a,b):a):b;
+const nanMax=(a,b)=>a===a?(b===b?Math.max(a,b):a):b;
+function compressHist(h){
+  if(!h.lo){ h.lo={}; h.hi={}; for(const k of h.keys){ h.lo[k]=h[k].slice(); h.hi[k]=h[k].slice(); } }
+  const half=a=>a.filter((_,i)=>i%2===0);
+  for(const k of h.keys){
+    const lo=h.lo[k], hi=h.hi[k], L=[], H=[];
+    for(let i=0;i<lo.length;i+=2){
+      L.push(i+1<lo.length?nanMin(lo[i],lo[i+1]):lo[i]);
+      H.push(i+1<hi.length?nanMax(hi[i],hi[i+1]):hi[i]);
+    }
+    h.lo[k]=L; h.hi[k]=H; h[k]=half(h[k]);
+  }
+  h.t=half(h.t);
+}
+function histPush(h, t, vals){
+  h.t.push(t);
+  for(const k of h.keys){ h[k].push(vals[k]); if(h.lo){ h.lo[k].push(vals[k]); h.hi[k].push(vals[k]); } }
+  if(h.t.length>HIST_CAP)compressHist(h);
+}
 
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;
   let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;
@@ -484,6 +518,22 @@ function buildProp(p,dt){
 
 const idx=(q,n)=>2*(q*(NMAX+1)+n);
 
+// Field amplitudes of the initial state (real), n = 0..NMAX.
+function fieldAmps(spec){
+  const f=new Float64Array(NMAX+1);
+  if(spec.field==='fock'){ f[Math.min(spec.n0,NMAX)]=1; }
+  else if(spec.field==='sup'){
+    f[Math.min(spec.n1,NMAX)]=Math.SQRT1_2;
+    f[Math.min(spec.n2,NMAX)]=Math.SQRT1_2;
+    if(spec.n1===spec.n2){f.fill(0);f[Math.min(spec.n1,NMAX)]=1;}
+  } else { // coherent, alpha real
+    const a=Math.sqrt(spec.a2);
+    let c=Math.exp(-spec.a2/2); f[0]=c;
+    for(let n=1;n<=NMAX;n++){c*=a/Math.sqrt(n); f[n]=c;}
+  }
+  return f;
+}
+
 class Trajectory{
   constructor(params, initSpec, seed, pump=null){
     this.p={...params};
@@ -491,7 +541,7 @@ class Trajectory{
     this.psi=new Float64Array(2*2*(NMAX+1));
     this.t=0;
     this.clicks=[];      // {t, manual}
-    this.hist={t:[],n:[],pe:[],norm:[]};
+    this.hist=newHist(['n','pe','norm']);
     this.stepCount=0;
     this.prop=buildProp(this.p,DT);
     this.setInit(initSpec);
@@ -550,18 +600,7 @@ class Trajectory{
   accumulate(h){ const pn=this.pn(); for(let n=0;n<=NMAX;n++)this.pnAcc[n]+=pn[n]*h; this.accT+=h; }
   setInit(spec){
     const psi=this.psi; psi.fill(0);
-    // field amplitudes
-    const f=new Float64Array(NMAX+1);
-    if(spec.field==='fock'){ f[Math.min(spec.n0,NMAX)]=1; }
-    else if(spec.field==='sup'){
-      f[Math.min(spec.n1,NMAX)]=Math.SQRT1_2;
-      f[Math.min(spec.n2,NMAX)]=Math.SQRT1_2;
-      if(spec.n1===spec.n2){f.fill(0);f[Math.min(spec.n1,NMAX)]=1;}
-    } else { // coherent, alpha real
-      const a=Math.sqrt(spec.a2);
-      let c=Math.exp(-spec.a2/2); f[0]=c;
-      for(let n=1;n<=NMAX;n++){c*=a/Math.sqrt(n); f[n]=c;}
-    }
+    const f=fieldAmps(spec);
     // qubit
     let qg=1,qe=0;
     if(spec.qubit==='e'){qg=0;qe=1;}
@@ -574,6 +613,7 @@ class Trajectory{
     const nm=Math.sqrt(this.norm2());
     for(let i=0;i<psi.length;i++)psi[i]/=nm;
   }
+  makeProp(dt){ return buildProp(this.p,dt); }
   norm2(){let s=0;const p=this.psi;for(let i=0;i<p.length;i++)s+=p[i]*p[i];return s;}
   applyU(psi=this.psi, prop=this.prop){
     const U=prop.U;
@@ -614,20 +654,20 @@ class Trajectory{
      prop: optional cached propagator for exactly dt. */
   evolve(dt, prop){
     let left=dt;
-    if(!(this.p.kappa>0)){ this.applyU(this.psi, prop||buildProp(this.p,dt)); this.t+=dt; return; }
+    if(!(this.p.kappa>0)){ this.applyU(this.psi, prop||this.makeProp(dt)); this.t+=dt; return; }
     const psi0=new Float64Array(this.psi.length), trial=new Float64Array(this.psi.length);
     while(left>1e-12){
       psi0.set(this.psi);
-      this.applyU(this.psi, prop||buildProp(this.p,left));
+      this.applyU(this.psi, prop||this.makeProp(left));
       if(this.norm2()>this.r){ this.t+=left; return; }
       let lo=0, hi=left;                 // norm(lo) > r >= norm(hi)
       while(hi-lo>1e-7){
         const mid=(lo+hi)/2;
-        trial.set(psi0); this.applyU(trial, buildProp(this.p,mid));
+        trial.set(psi0); this.applyU(trial, this.makeProp(mid));
         let s=0; for(let i=0;i<trial.length;i++)s+=trial[i]*trial[i];
         if(s>this.r)lo=mid; else hi=mid;
       }
-      this.psi.set(psi0); this.applyU(this.psi, buildProp(this.p,hi));
+      this.psi.set(psi0); this.applyU(this.psi, this.makeProp(hi));
       this.t+=hi; this.jump(false);
       left-=hi; prop=null;               // remainder needs its own propagator
       if(this.norm2()<1e-20){ this.t+=left; return; }   // nothing left to click (guard)
@@ -677,10 +717,7 @@ class Trajectory{
     const o=this.observables(),h=this.hist;
     // Between atoms there is no atom to plot: NaN leaves a gap in the P(e) trace.
     const pe=(this.pump&&!this.atomIn)?NaN:o.pe;
-    h.t.push(this.t);h.n.push(o.n);h.pe.push(pe);h.norm.push(o.norm2);
-    if(h.t.length>4000){ // decimate: keep every 2nd point
-      for(const k of ['t','n','pe','norm'])h[k]=h[k].filter((_,i)=>i%2===0);
-    }
+    histPush(h, this.t, {n:o.n, pe, norm:o.norm2});
   }
   fork(newSeed){
     const f=Object.create(Trajectory.prototype);
@@ -689,9 +726,9 @@ class Trajectory{
     f.psi=Float64Array.from(this.psi);
     f.t=this.t;
     f.clicks=[];
-    f.hist={t:[this.t],n:[],pe:[],norm:[]};
     const o=this.observables();
-    f.hist.n=[o.n];f.hist.pe=[o.pe];f.hist.norm=[o.norm2];
+    f.hist=newHist(['n','pe','norm']);
+    histPush(f.hist, this.t, {n:o.n, pe:o.pe, norm:o.norm2});
     f.stepCount=this.stepCount;
     f.prop=this.prop; // shared, params identical
     // conditional waiting-time record: r' uniform on (0, current norm)
@@ -702,11 +739,237 @@ class Trajectory{
       f.pnAcc=Float64Array.from(this.pnAcc); f.accT=this.accT;
       // A random arrival is memoryless, so the branch may redraw its wait.
       f.nextEvent=(this.atomIn||this.pump.regular)?this.nextEvent:f.t+f.waitAtom();
-      if(!f.atomIn)f.hist.pe=[NaN];
+      if(!f.atomIn)f.hist.pe[0]=NaN;
     }
     return f;
   }
 }
+
+/* ============================================================
+   STAGE 3 WITH OVERLAPPING ATOMS — Poissonian pumping
+   (Canela, PhD thesis §5.4). Atoms arrive at random, rate R, whether or
+   not earlier atoms are still inside, so several can share the cavity.
+   Each couples to the mode with the same strength gOn for the same τ,
+   so the oldest atom always leaves first.
+   Basis |s, n⟩, s a bitmask over the k atoms inside (bit 0 = the oldest;
+   bit set = excited). Complex index of |s,n⟩ is s·(NMAX+1)+n.
+     H_eff = Δ Σ σ₊σ₋ + gOn Σ_j (a†σ₋ʲ + aσ₊ʲ) − iκ a†a
+   conserves M = popcount(s) + n, so it splits into blocks of at most 2^k
+   states. For the regular step DT each block's propagator is a matrix
+   exponential (Taylor series with scaling and squaring), built once and
+   cached. Odd-length steps (up to an atom event, or while bisecting for a
+   click time) apply the exponential's Taylor series straight to the state
+   instead. Both are accurate to machine precision: still no timestep error.
+   At most KMAX atoms share the cavity; at the highest rate on offer about
+   one atom in several thousand arrives to a full cavity and is turned away.
+   ============================================================ */
+const KMAX=5;                                   // atoms that may share the cavity
+const popc=s=>{let c=0;while(s){c+=s&1;s>>=1;}return c;};
+const blockCache=[];
+function multiBlocks(k){
+  if(blockCache[k])return blockCache[k];
+  const out=[];
+  for(let M=0;M<=NMAX+k;M++){
+    const ix=[];
+    for(let s=0;s<(1<<k);s++){ const n=M-popc(s); if(n>=0&&n<=NMAX)ix.push(s*(NMAX+1)+n); }
+    out.push(Int32Array.from(ix));
+  }
+  return blockCache[k]=out;
+}
+function mulC(Ar,Ai,Br,Bi,d,Cr,Ci){            // C = A·B, complex d×d, row-major
+  for(let i=0;i<d;i++)for(let j=0;j<d;j++){
+    let sr=0,si=0;
+    for(let l=0;l<d;l++){ const ar=Ar[i*d+l],ai=Ai[i*d+l],br=Br[l*d+j],bi=Bi[l*d+j];
+      sr+=ar*br-ai*bi; si+=ar*bi+ai*br; }
+    Cr[i*d+j]=sr; Ci[i*d+j]=si;
+  }
+}
+function expmC(Ar,Ai,d){                        // exp(A): scale, Taylor (Horner), square
+  let nrm=0;
+  for(let i=0;i<d;i++){ let r=0; for(let j=0;j<d;j++)r+=Math.abs(Ar[i*d+j])+Math.abs(Ai[i*d+j]); if(r>nrm)nrm=r; }
+  let sq=0; while(nrm>0.25){ nrm/=2; sq++; }
+  const f=Math.pow(2,-sq), D=d*d;
+  const Br=Ar.map(v=>v*f), Bi=Ai.map(v=>v*f);
+  let Pr=new Float64Array(D), Pi=new Float64Array(D), Tr=new Float64Array(D), Ti=new Float64Array(D);
+  for(let i=0;i<d;i++)Pr[i*d+i]=1;
+  for(let j=14;j>=1;j--){                       // P ← I + B·P / j
+    mulC(Br,Bi,Pr,Pi,d,Tr,Ti);
+    for(let x=0;x<D;x++){ Pr[x]=Tr[x]/j; Pi[x]=Ti[x]/j; }
+    for(let i=0;i<d;i++)Pr[i*d+i]+=1;
+  }
+  for(let q=0;q<sq;q++){ mulC(Pr,Pi,Pr,Pi,d,Tr,Ti); [Pr,Tr]=[Tr,Pr]; [Pi,Ti]=[Ti,Pi]; }
+  return [Pr,Pi];
+}
+// Dense block Hamiltonians H = Hr + i·Hi for k atoms (Hi is −κn on the diagonal).
+function blockHams(k,p,gOn){
+  const N1=NMAX+1;
+  return multiBlocks(k).map(ix=>{
+    const d=ix.length, Hr=new Float64Array(d*d), Hi=new Float64Array(d*d);
+    for(let a=0;a<d;a++){
+      const s=Math.floor(ix[a]/N1), n=ix[a]%N1;
+      Hr[a*d+a]=p.delta*popc(s); Hi[a*d+a]=-p.kappa*n;
+      for(let b=0;b<d;b++){
+        const s2=Math.floor(ix[b]/N1), n2=ix[b]%N1, x=s2^s;
+        if(n2===n-1 && (s2&s)===s && x && !(x&(x-1))){           // aσ₊ʲ: |s,n⟩ → |s+j, n−1⟩
+          const v=gOn*Math.sqrt(n); Hr[b*d+a]=v; Hr[a*d+b]=v;
+        }
+      }
+    }
+    return {d,Hr,Hi};
+  });
+}
+const propCache=new Map();                      // DT propagators, shared by every run
+function buildPropMulti(k,p,gOn,h){
+  const key=[k,p.delta,p.kappa,gOn,h].join('|');
+  if(propCache.has(key))return propCache.get(key);
+  const hams=blockHams(k,p,gOn), U=[];
+  for(const {d,Hr,Hi} of hams){
+    const Ar=Hi.map(v=>h*v), Ai=Hr.map(v=>-h*v);                  // A = −i h H
+    const u=new Float64Array(2*d*d);
+    if(d===1){ const e=Math.exp(Ar[0]); u[0]=e*Math.cos(Ai[0]); u[1]=e*Math.sin(Ai[0]); }
+    else { const [Er,Ei]=expmC(Ar,Ai,d); for(let x=0;x<d*d;x++){ u[2*x]=Er[x]; u[2*x+1]=Ei[x]; } }
+    U.push(u);
+  }
+  const prop={k, blocks:multiBlocks(k), U};
+  propCache.set(key,prop);
+  return prop;
+}
+
+class Micromaser extends Trajectory{
+  setInit(spec){                                 // the field alone: no atoms inside yet
+    this.psi=new Float64Array(2*(NMAX+1));
+    const f=fieldAmps(spec);
+    let nm=0; for(let n=0;n<=NMAX;n++)nm+=f[n]*f[n]; nm=Math.sqrt(nm);
+    for(let n=0;n<=NMAX;n++)this.psi[2*n]=f[n]/nm;
+  }
+  setupPump(pump){
+    this.pump={...pump, tau:pump.gtau/pump.gOn};
+    this.k=0; this.inside=[];                    // {tIn, lane}, oldest first
+    this.propK=[]; this.prop=this.propFor(0);
+    this.atoms=[]; this.atomCount=0; this.atomsG=0; this.skipped=0;
+    this.atomIn=false;
+    this.nextArrival=this.t+this.waitAtom();
+    this.nextEvent=this.nextEventTime();
+    this.pnAcc=new Float64Array(NMAX+1); this.accT=0;
+    this.hist=newHist(['n','pe','pe1','pe2','pe3','pe4','norm']);
+  }
+  waitAtom(){ return -Math.log(1-this.rng())/this.pump.R; }
+  nextEventTime(){ return this.k?Math.min(this.nextArrival,this.inside[0].tIn+this.pump.tau):this.nextArrival; }
+  propFor(k){ return this.propK[k]||(this.propK[k]=buildPropMulti(k,this.p,this.pump.gOn,DT)); }
+  hamsFor(k){ const H=this.hamsK||(this.hamsK=[]); return H[k]||(H[k]=blockHams(k,this.p,this.pump.gOn)); }
+  // Any other step length h ≤ DT: exp(−iHh)ψ by its Taylor series, block by block.
+  makeProp(dt){ return {k:this.k, blocks:multiBlocks(this.k), hams:this.hamsFor(this.k), h:dt}; }
+  applyTaylor(psi, prop){
+    const {blocks,hams,h}=prop, B=1<<KMAX;
+    const yr=new Float64Array(B), yi=new Float64Array(B), xr=new Float64Array(B), xi=new Float64Array(B), zr=new Float64Array(B), zi=new Float64Array(B);
+    for(let b=0;b<blocks.length;b++){
+      const ix=blocks[b], {d,Hr,Hi}=hams[b];
+      for(let a=0;a<d;a++){ xr[a]=yr[a]=psi[2*ix[a]]; xi[a]=yi[a]=psi[2*ix[a]+1]; }
+      for(let j=1;j<=40;j++){                    // term_j = (A·term_{j−1})/j, A = −i h H
+        let big=0, tot=0;
+        for(let a=0;a<d;a++){
+          let hr=0,hi=0;                          // (H·x)_a
+          for(let c=0;c<d;c++){ const R=Hr[a*d+c], I=Hi[a*d+c]; hr+=R*xr[c]-I*xi[c]; hi+=R*xi[c]+I*xr[c]; }
+          zr[a]=h*hi/j; zi[a]=-h*hr/j;            // −i·h·(H x)/j
+        }
+        for(let a=0;a<d;a++){ xr[a]=zr[a]; xi[a]=zi[a]; yr[a]+=zr[a]; yi[a]+=zi[a];
+          big=Math.max(big,Math.abs(zr[a])+Math.abs(zi[a])); tot=Math.max(tot,Math.abs(yr[a])+Math.abs(yi[a])); }
+        if(big<=1e-18*tot)break;
+      }
+      for(let a=0;a<d;a++){ psi[2*ix[a]]=yr[a]; psi[2*ix[a]+1]=yi[a]; }
+    }
+  }
+  applyU(psi=this.psi, prop=this.prop){
+    if(prop.hams)return this.applyTaylor(psi,prop);
+    const {blocks,U}=prop, tr=this._tr||(this._tr=new Float64Array(1<<KMAX)), ti=this._ti||(this._ti=new Float64Array(1<<KMAX));
+    for(let b=0;b<blocks.length;b++){
+      const ix=blocks[b], d=ix.length, u=U[b];
+      if(d===1){ const i=2*ix[0], xr=psi[i], xi=psi[i+1]; psi[i]=u[0]*xr-u[1]*xi; psi[i+1]=u[0]*xi+u[1]*xr; continue; }
+      for(let a=0;a<d;a++){ tr[a]=psi[2*ix[a]]; ti[a]=psi[2*ix[a]+1]; }
+      for(let a=0;a<d;a++){
+        let sr=0,si=0;
+        for(let c=0;c<d;c++){ const o=2*(a*d+c); sr+=u[o]*tr[c]-u[o+1]*ti[c]; si+=u[o]*ti[c]+u[o+1]*tr[c]; }
+        psi[2*ix[a]]=sr; psi[2*ix[a]+1]=si;
+      }
+    }
+  }
+  atomEvent(){
+    const N1=NMAX+1, tExit=this.k?this.inside[0].tIn+this.pump.tau:Infinity;
+    if(tExit<=this.nextArrival+1e-12){            // the oldest atom leaves: measure it
+      const old=this.psi; let pg=0,pe=0;
+      for(let s=0;s<(1<<this.k);s++)for(let n=0;n<N1;n++){
+        const i=2*(s*N1+n), w=old[i]*old[i]+old[i+1]*old[i+1]; if(s&1)pe+=w; else pg+=w; }
+      const emitted=this.rng()<pg/(pg+pe), keep=emitted?0:1;
+      const nw=new Float64Array(old.length/2);
+      for(let s=0;s<(1<<this.k);s++){ if((s&1)!==keep)continue;
+        for(let n=0;n<N1;n++){ const i=2*(s*N1+n), j=2*((s>>1)*N1+n); nw[j]=old[i]; nw[j+1]=old[i+1]; } }
+      this.psi=nw; const nm=Math.sqrt(this.norm2()); for(let i=0;i<nw.length;i++)nw[i]/=nm;
+      this.r=this.rng();
+      this.atoms.push({t:this.t,emitted}); if(emitted)this.atomsG++;
+      this.inside.shift(); this.k--;
+    } else {                                      // a new atom arrives, excited
+      if(this.k<KMAX){
+        const old=this.psi, nw=new Float64Array(old.length*2), top=1<<this.k;
+        for(let s=0;s<top;s++)for(let n=0;n<N1;n++){
+          const i=2*(s*N1+n), j=2*((s|top)*N1+n); nw[j]=old[i]; nw[j+1]=old[i+1]; }
+        this.psi=nw;
+        const used=new Set(this.inside.map(a=>a.lane)); let lane=0; while(used.has(lane))lane++;
+        this.inside.push({tIn:this.t, lane}); this.k++; this.atomCount++;
+      } else this.skipped++;                      // cavity full (very rare at these rates)
+      this.nextArrival=this.t+this.waitAtom();
+    }
+    this.prop=this.propFor(this.k); this.atomIn=this.k>0;
+    this.nextEvent=this.nextEventTime();
+  }
+  jump(manual=false){
+    const psi=this.psi, N1=NMAX+1;
+    for(let s=0;s<(1<<this.k);s++){
+      for(let n=0;n<NMAX;n++){ const j=2*(s*N1+n), q=2*(s*N1+n+1), r=Math.sqrt(n+1); psi[j]=r*psi[q]; psi[j+1]=r*psi[q+1]; }
+      const top=2*(s*N1+NMAX); psi[top]=0; psi[top+1]=0;
+    }
+    const nm=Math.sqrt(this.norm2());
+    if(nm>1e-15){for(let i=0;i<psi.length;i++)psi[i]/=nm;}
+    this.clicks.push({t:this.t,manual});
+    this.r=this.rng();
+  }
+  observables(){
+    const psi=this.psi, N1=NMAX+1, pej=new Float64Array(this.k);
+    let N2=0,En=0,En2=0;
+    for(let s=0;s<(1<<this.k);s++)for(let n=0;n<N1;n++){
+      const i=2*(s*N1+n), w=psi[i]*psi[i]+psi[i+1]*psi[i+1];
+      N2+=w; En+=n*w; En2+=n*n*w;
+      for(let j=0;j<this.k;j++)if(s>>j&1)pej[j]+=w;
+    }
+    En/=N2; En2/=N2; for(let j=0;j<this.k;j++)pej[j]/=N2;
+    const varn=Math.max(0,En2-En*En);
+    return {n:En, Q:En>1e-9?(varn-En)/En:0, pe:this.k?pej[0]:NaN, peAll:Array.from(pej), norm2:N2};
+  }
+  pn(){
+    const psi=this.psi, N1=NMAX+1, out=new Float64Array(N1); let N2=0;
+    for(let s=0;s<(1<<this.k);s++)for(let n=0;n<N1;n++){
+      const i=2*(s*N1+n), w=psi[i]*psi[i]+psi[i+1]*psi[i+1]; out[n]+=w; N2+=w; }
+    for(let n=0;n<N1;n++)out[n]/=N2;
+    return out;
+  }
+  recordSample(){                                 // each atom draws in its own lane
+    const o=this.observables(), v={n:o.n, norm:o.norm2, pe:NaN, pe1:NaN, pe2:NaN, pe3:NaN, pe4:NaN};
+    this.inside.forEach((a,j)=>{ v[LANES[a.lane]]=o.peAll[j]; });
+    histPush(this.hist, this.t, v);
+  }
+  fork(newSeed){
+    const f=Object.create(Micromaser.prototype);
+    Object.assign(f,{p:{...this.p}, rng:mulberry32(newSeed), psi:Float64Array.from(this.psi), t:this.t,
+      clicks:[], stepCount:this.stepCount, pump:this.pump, k:this.k, inside:this.inside.map(a=>({...a})),
+      propK:this.propK, hamsK:this.hamsK, prop:this.prop, atoms:[], atomCount:0, atomsG:0, skipped:0, atomIn:this.atomIn,
+      pnAcc:Float64Array.from(this.pnAcc), accT:this.accT});
+    f.r=f.rng()*this.norm2();                     // conditional waiting-time record, as in Trajectory.fork
+    f.nextArrival=f.t+f.waitAtom();               // random arrivals are memoryless
+    f.nextEvent=f.nextEventTime();
+    f.hist=newHist(this.hist.keys); f.recordSample();
+    return f;
+  }
+}
+const LANES=['pe','pe1','pe2','pe3','pe4'];
 
 /* ============================================================
    MASTER EQUATION — the ensemble average, computed directly.
@@ -897,17 +1160,26 @@ const TEXT={
   'trapsNone':  {explore:'No stuck point at this setting.',
                  physics:'No exact trapping states for this gτ.',
                  research:'gτ ≠ π/√l: no exact trapping states.'},
-  'lbl-rate':   {explore:'How often atoms arrive', physics:'Atom rate R (per gt, after the last atom leaves)'},
+  'lbl-rate':   {explore:'How often atoms arrive', physics:'Atom rate R (per gt)'},
   'lbl-arr':    {physics:'Arrival times'},
   'arr-random': {physics:'Random'},
   'arr-regular':{physics:'Regular'},
+  'arr-overlap':{physics:'Overlapping'},
+  'arrNote':    {physics:'Random and Regular send one atom at a time: each wait starts when the last atom leaves. Overlapping lets atoms arrive whenever they like, so several can be inside at once.',
+                 research:'Random/Regular: one atom at a time, wait measured from the last exit. Overlapping: Poissonian pumping, up to five atoms inside at once.'},
+  'r-inside':   {physics:'atoms inside'},
+  'pnLimit':    {explore:'The light has reached the most photons this simulation can hold ({v}). Results near the top are no longer reliable.',
+                 physics:'The field has reached the simulation’s photon-number limit (n = {v}). Values near the top are no longer reliable.',
+                 research:'Basis truncated at n = {v} and the field is reaching it: results near the top are unreliable.'},
   'lbl-kappa3': {explore:'Leakiness'},
   'noteKappa3': {explore:'Atoms add photons; leaks take them away. Changing anything restarts the run.',
                  physics:'Gain from the atoms competes with loss at rate 2κn. Changing any setting restarts the run.',
                  research:'Gain ∝ sin²(gτ√(n+1)) per atom competes with loss 2κn. Changing any knob restarts the run.'},
   'banner3':    {explore:'<b>Atom beam.</b> High-energy atoms fly through the box one at a time. Each one may leave a photon behind, and leaks take photons away. Watch where the photon count settles, and how the atoms leave. The quick spikes are atoms borrowing a photon and handing it back during their trip.',
                  physics:'<b>Micromaser.</b> Excited atoms cross the cavity one at a time, each interacting for the same time τ. Each atom is detected as it leaves: found in |g⟩, it added a photon; found in |e⟩, it did not. The spikes in ⟨n⟩ are atoms mid-transit: over a full Rabi cycle the photon is borrowed and returned.',
-                 research:'<b>Micromaser.</b> One atom at a time, injected in |e⟩, coupled for τ, measured projectively at exit. Spikes in ⟨n̂⟩ are mid-transit Rabi cycling. Overlapping atoms (multi-qubit events) are not modelled.'},
+                 research:'<b>Micromaser.</b> One atom at a time, injected in |e⟩, coupled for τ, measured projectively at exit. Spikes in ⟨n̂⟩ are mid-transit Rabi cycling. For multi-atom events, set Arrivals to Overlapping.'},
+  'banner3o':   {physics:'<b>Micromaser, overlapping atoms.</b> Atoms now arrive at random whether or not the cavity is empty, so two or more can be inside together. Each atom’s P(e) is drawn in its own shade. Together, atoms exchange energy with the field at different rates from a lone atom, so a trapping state no longer holds for ever.',
+                 research:'<b>Poissonian pumping.</b> Arrivals form a Poisson process of rate R, independent of transits, so N(t) atoms share the mode (at most five). Each exit is a projective measurement of that atom alone, which conditions the field and the atoms still inside. Multi-atom events can carry the field through a trapping state.'},
   'r-atoms':    {explore:'atoms sent', physics:'atoms'},
   'r-added':    {explore:'photons left by atoms', physics:'atoms out in |g⟩'},
   'rowPhotons': {explore:'light', research:'photons'},
@@ -930,7 +1202,8 @@ const TEXT={
     physics:`<div><h2>Stage 3: the micromaser</h2>
       <p>Excited atoms cross the cavity one at a time, each interacting for the same time τ. An atom that meets n photons leaves in the ground state, having added a photon, with probability sin²(gτ√(n+1)).</p></div>
       <div><h2>Trapping states</h2>
-      <p>When gτ√(n+1) is a whole multiple of π, that probability is zero: the atom completes whole Rabi cycles and leaves excited. These photon numbers are <b>trapping states</b>. With low loss the field locks onto one, giving light far more regular than a laser (Mandel Q close to −1).</p></div>`},
+      <p>When gτ√(n+1) is a whole multiple of π, that probability is zero: the atom completes whole Rabi cycles and leaves excited. These photon numbers are <b>trapping states</b>. With low loss the field locks onto one, giving light far more regular than a laser (Mandel Q close to −1).</p>
+      <p>That relies on one atom at a time. Choose <b>Overlapping</b> arrivals and atoms can share the cavity. Two atoms together exchange energy with the field at a different rate (g√(4n+6) for the pair, against g√(n+1) for one atom), so they do not complete whole cycles at a trapping state, and the field can be pushed past it.</p></div>`},
 
   /* explanation drawer */
   'drawer':{
@@ -984,7 +1257,7 @@ function currentInit(){
           qubit:state.stage===3?'g':state.qubit};          // Stage 3: atoms bring the excitation
 }
 function currentPump(){
-  return state.stage===3?{gtau:state.gtau, R:state.rate, regular:state.arrivals==='regular', gOn:1}:null;
+  return state.stage===3?{gtau:state.gtau, R:state.rate, regular:state.arrivals==='regular', overlap:state.arrivals==='overlap', gOn:1}:null;
 }
 // Trapping states n = l·m² − 1, listed only when gτ = π/√l exactly.
 function trapList(){
@@ -992,7 +1265,8 @@ function trapList(){
   const out=[]; for(let m=1;;m++){const n=state.trapL*m*m-1; if(n>NMAX)break; out.push(n);} return out;
 }
 function resetTraj(){
-  state.traj=new Trajectory(currentParams(),currentInit(),state.seed>>>0,currentPump());
+  const pump=currentPump(), Engine=pump&&pump.overlap?Micromaser:Trajectory;   // overlapping atoms need the multi-atom engine
+  state.traj=new Engine(currentParams(),currentInit(),state.seed>>>0,pump);
   state.branch=null; state.forkT=null;
   state.pnAxisMax=pnAxisMaxFor(state.traj);   // freeze the P(n) n-axis for this run
   if(state.stage===3){                         // ...but make room for the field to grow
@@ -1058,7 +1332,8 @@ function drawPn(){
   const pois=[]; if(avg){let q=Math.exp(-mean); for(let n=0;n<=NMAX;n++){pois.push(q); q*=mean/(n+1);}}
   if(s3){   // the field grows in Stage 3: the axis may widen, never shrink (no breathing)
     let hi=0; for(let n=NMAX;n>=0;n--){ if(pn[n]>1e-3){hi=n;break;} }
-    state.pnAxisMax=Math.min(NMAX,Math.max(state.pnAxisMax||12,hi+3));
+    const nt=trapList().find(n=>n>=hi);          // keep the next trap above the field in view
+    state.pnAxisMax=Math.min(NMAX,Math.max(state.pnAxisMax||12,hi+3,nt!=null?nt+3:0));
   }
   const nShow=Math.min(NMAX, state.pnAxisMax||12);
   const pmax=Math.max(0.02,...pn,...pois.slice(0,nShow+1))*(s3?1.12:1);   // Stage 3: room for trap labels
@@ -1186,16 +1461,7 @@ function stripDraw(cvId, series, color, opts={}){
     c.beginPath();c.moveTo(x(state.forkT),pad.t);c.lineTo(x(state.forkT),h-pad.b);c.stroke();
     c.setLineDash([]);
   }
-  for(const s of series){
-    c.strokeStyle=s.color;c.lineWidth=1.6;c.beginPath();
-    let pen=false;   // NaN = no value (e.g. no atom in the cavity): lift the pen
-    for(let i=0;i<s.t.length;i++){
-      const v=s.y[i]; if(!(v===v)){pen=false;continue;}
-      const px=x(s.t[i]),py=y(v);
-      pen?c.lineTo(px,py):c.moveTo(px,py); pen=true;
-    }
-    c.stroke();c.lineWidth=1;
-  }
+  for(const s of series)traceDraw(c,s,x,y);
   // axes
   c.fillStyle=css('--muted');c.font='10.5px '+css('--mono');
   c.fillText('0',pad.l-4,h-6);
@@ -1204,13 +1470,44 @@ function stripDraw(cvId, series, color, opts={}){
   c.fillText(opts.ymaxLabel||ymax.toFixed(1),4,pad.t+10);
   c.fillText('0',10,h-pad.b);
 }
+/* Draw one history series. Samples are binned by pixel column; a column
+   holding several samples is drawn as a vertical bar from its lowest to its
+   highest value, so spikes never vanish however long the run. lo/hi carry
+   the extremes of samples already merged by compressHist. NaN = no value
+   (e.g. no atom in the cavity): the pen lifts. */
+function traceDraw(c,s,x,y){
+  const T_=s.t, Y=s.y, LO=s.lo||Y, HI=s.hi||Y;
+  c.strokeStyle=s.color; c.lineWidth=s.width||1.6; c.beginPath();
+  let pen=false, col=null, first=0, mn=0, mx=0, last=0, gap=false;
+  const flush=()=>{
+    if(col===null)return;
+    const pf=y(first);
+    if(pen&&!gap)c.lineTo(col,pf); else c.moveTo(col,pf);
+    if(mn!==mx){ c.lineTo(col,y(mn)); c.lineTo(col,y(mx)); }
+    c.lineTo(col,y(last)); pen=true; gap=false; col=null;
+  };
+  for(let i=0;i<T_.length;i++){
+    const v=Y[i], lo=LO[i], hi=HI[i];
+    if(!(v===v)&&!(lo===lo)){ flush(); gap=true; continue; }
+    const px=Math.round(x(T_[i]));
+    const vv=v===v?v:(lo===lo?lo:hi), l=lo===lo?lo:vv, hh=hi===hi?hi:vv;
+    if(px!==col){ flush(); col=px; first=vv; mn=l; mx=hh; }
+    else { if(l<mn)mn=l; if(hh>mx)mx=hh; }
+    last=vv;
+  }
+  flush(); c.stroke(); c.lineWidth=1;
+}
 function drawStrips(){
   const t=state.traj;if(!t)return;
-  const sN=[{t:t.hist.t,y:t.hist.n,color:css('--amber')}];
-  const sPe=[{t:t.hist.t,y:t.hist.pe,color:css('--cyan')}];
+  const ser=(tr,k,color)=>({t:tr.hist.t,y:tr.hist[k],lo:tr.hist.lo&&tr.hist.lo[k],hi:tr.hist.hi&&tr.hist.hi[k],color});
+  const sN=[ser(t,'n',css('--amber'))];
+  // Overlapping atoms: each atom inside draws in its own lane and shade.
+  const laneCols=['--cyan','--cyan2','--cyan3','--cyan2','--cyan3'];
+  const lanes=tr=>tr.hist.keys.filter(k=>k.startsWith('pe'));
+  const sPe=lanes(t).map((k,i)=>ser(t,k,css(laneCols[i])));
   if(state.branch){
-    sN.push({t:state.branch.hist.t,y:state.branch.hist.n,color:css('--violet')});
-    sPe.push({t:state.branch.hist.t,y:state.branch.hist.pe,color:css('--violet')});
+    sN.push(ser(state.branch,'n',css('--violet')));
+    for(const k of lanes(state.branch))sPe.push(ser(state.branch,k,css('--violet')));
   }
   stripDraw('cv-n',sN,null,{clicks:true});
   stripDraw('cv-pe',sPe,null,{ymax:1.02,ymaxLabel:'1',clicks:false});
@@ -1369,7 +1666,11 @@ function updateReadouts(){
   $('r-n').textContent=o.n.toFixed(2);
   $('r-q').textContent=(o.Q>=0?'+':'')+o.Q.toFixed(2);
   // Stage 3 between atoms: there is no atom to report on.
-  $('r-pe').textContent=(t.pump&&!t.atomIn)?'—':o.pe.toFixed(2);
+  $('r-pe').textContent=(t.pump&&!t.atomIn)?'—':o.peAll&&o.peAll.length>1?o.peAll.map(v=>v.toFixed(2)).join(' · '):o.pe.toFixed(2);
+  if(t.k!=null)$('r-inside').textContent=String(t.k);
+  // Warn if the field reaches the top of the simulated photon numbers.
+  const pn=t.pn(), top=pn[NMAX]+pn[NMAX-1], lim=$('pn-limit');
+  if(top>0.01){ lim.style.display=''; lim.innerHTML=T('pnLimit',NMAX); } else lim.style.display='none';
   $('r-clicks').textContent=String(t.clicks.length);
   if(t.pump){ $('r-atoms').textContent=String(t.atomCount); $('r-added').textContent=String(t.atomsG); }
 }
@@ -1487,7 +1788,9 @@ $('tab-s3').addEventListener('click',()=>{
 function stageTexts(){
   const st=state.stage;
   $('note-kappa').innerHTML=T(st===1?'noteKappa1':st===3?'noteKappa3':'noteKappa2');
-  const banner=$('stage-banner'), b=st===1?'banner1':st===3?'banner3':null;
+  const ov=st===3&&state.arrivals==='overlap';
+  const banner=$('stage-banner'), b=st===1?'banner1':st===3?(ov?'banner3o':'banner3'):null;
+  $('r-inside-k').style.display=$('r-inside').style.display=ov?'':'none';
   banner.classList.toggle('show',!!b);
   banner.innerHTML=b?T(b):'';
 }
@@ -1518,7 +1821,7 @@ segWire('seg-trap','trap',v=>{ state.trapL=+v; state.gtau=Math.PI/Math.sqrt(+v);
 $('k-gtau').addEventListener('input',e=>{ state.trapL=null; state.gtau=parseFloat(e.target.value); syncControls(); paramChanged(); });
 knobWire('k-rate','v-rate',v=>v.toFixed(2),'rate');
 knobWire('k-kappa3','v-kappa3',v=>v.toFixed(4)+unitG(),'kappa3');
-segWire('seg-arr','arr',v=>{ state.arrivals=v; paramChanged(); });
+segWire('seg-arr','arr',v=>{ state.arrivals=v; stageTexts(); paramChanged(); });
 function setPnMode(m){
   state.pnMode=m;
   $('pn-now').classList.toggle('on',m==='now'); $('pn-avg').classList.toggle('on',m==='avg');
@@ -1579,7 +1882,7 @@ const EXP_RESEARCH=[
  cfg:{stage:2,field:'fock',n0:9,qubit:'g',gc:0,delta:0,kappa:0.05,view:'ens'}},
 {stage:3,title:'Higher-order trapping',
  q:'gτ = π/√2 gives trapping states n<sub>t</sub> = 2m² − 1 = 1, 7, 17, 31. Start the field in |3⟩, above the m = 1 trap. <em>Predict:</em> where does the photon number go?',
- disc:'Up to n<sub>t</sub> = 7, the m = 2 trapping state. From n = 3 the gain sin²(π√((n+1)/2)) stays nonzero (0.93, 0.94, 0.56, 0.15 for n = 3…6) until gτ√8 = 2π at n = 7. Pumping alone never carries the field up through a trapping state; only loss can carry it down past one. The trapping states partition the photon-number ladder.',
+ disc:'Up to n<sub>t</sub> = 7, the m = 2 trapping state. From n = 3 the gain sin²(π√((n+1)/2)) stays nonzero (0.93, 0.94, 0.56, 0.15 for n = 3…6) until gτ√8 = 2π at n = 7. With one atom at a time, pumping never carries the field up through a trapping state; only loss can carry it down past one. The trapping states partition the photon-number ladder (until atoms overlap: see <em>Breaking the trap</em>).',
  cfg:{stage:3,field:'fock',n0:3,trap:2,rate:0.2,kappa3:0.0005}},
 {stage:3,title:'Two stable points',
  q:'gτ = 2.9 is not a trapping value, R = 0.5, κ = 0.006. Raise the Speed, run for a few thousand gt, and watch ⟨n̂⟩; then view the Long-run average. <em>Predict:</em> one peak in P(n), or two?',
@@ -1593,6 +1896,10 @@ const EXP_RESEARCH=[
  q:'Start in |7⟩ with gτ = π/√8. Press <em>Steal a photon now</em>. <em>Predict:</em> how long until the field is back at 7, and what does the atom record show meanwhile?',
  disc:'From n = 6 an atom adds a photon with probability sin²(π√(7/8)) ≈ 0.04, so refilling takes about 25 atoms on average (≈ 150 gt here). The atom record shows a long run of |e⟩ exits ending in a single |g⟩. The trap is easy to stay in but slow to re-enter from just below.',
  cfg:{stage:3,field:'fock',n0:7,trap:8,rate:0.2,kappa3:0.0005}},
+{stage:3,title:'Breaking the trap',
+ q:'gτ = π/√2 (trapping states 1, 7, 17, 31), field in |1⟩, Arrivals <em>Overlapping</em>, R = 0.2, so more than half the atoms share the cavity with another at some point (1 − e<sup>−2Rτ</sup> ≈ 0.59). Run at high Speed for a few thousand gt. <em>Predict:</em> which traps break, and in what order of difficulty?',
+ disc:'They break in order, each more slowly than the last. If a second atom enters together with the first, the pair oscillates at the collective frequency g√(4n+6) and the first atom leaves in |g⟩ with probability 0.108 at n<sub>t</sub> = 1, 0.035 at 7, 0.016 at 17 and 0.009 at 31; the probability falls to zero as the delay between them approaches τ (Canela thesis, §5.3, Fig. 5.7). In our test runs n = 1 broke within about 10 to 260 gt, n = 7 after a few hundred to 1800 gt, and n = 17 often still held at 3000 gt. Watch the P(e) strip: each shade is a different atom, and an exit visibly shifts the P(e) of the atoms still inside.',
+ cfg:{stage:3,field:'fock',n0:1,trap:2,rate:0.2,kappa3:0.0005,arrivals:'overlap'}},
 ];
 const EXP_PHYSICS=[
 {stage:1,title:'Something from nothing',
@@ -1635,6 +1942,10 @@ const EXP_PHYSICS=[
  q:'Trapping preset n = 7, but κ ten times larger (0.005). <em>Predict:</em> will the field still reach n = 7?',
  disc:'Rarely. Near n = 6 an atom adds a photon only 4% of the time, while photons now leak at 2κn ≈ 0.06 per unit gt. Gain and loss balance lower down, around n ≈ 5. The steady state is set by the competition between gain and loss.',
  cfg:{stage:3,field:'fock',n0:0,trap:8,rate:0.2,kappa3:0.005}},
+{stage:3,title:'A crowded cavity',
+ q:'Trapping preset n = 7 again, but Arrivals set to <em>Overlapping</em> at R = 0.4, so atoms no longer wait for the cavity to empty. Raise the Speed and watch ⟨n̂⟩ and the <em>atoms inside</em> readout. <em>Predict:</em> does the field still stop at 7?',
+ disc:'Not for ever. At first it locks onto 7 as before, but sooner or later (a few hundred to about 1800 gt in our test runs) it gets past. Two atoms inside together exchange energy with the field at a different rate from a lone atom, so at n = 7 they do not complete whole Rabi cycles, and one can leave in |g⟩. Just above the trap a lone atom adds a photon only about 4% of the time, so loss often drops the field back to 7; when it does not, the field climbs all the way to the next trap at 31.',
+ cfg:{stage:3,field:'fock',n0:0,trap:8,rate:0.4,kappa3:0.0005,arrivals:'overlap'}},
 ];
 const EXP_EXPLORE=[
 {stage:1,title:'Ping-pong with a photon',
@@ -1826,7 +2137,7 @@ function writeHash(){
     if(state.trapL)p.set('trap',state.trapL); else p.set('gt',state.gtau);
     p.set('rate',state.rate);
     p.set('k3',state.kappa3);
-    if(state.arrivals==='regular')p.set('arr','regular');
+    if(state.arrivals!=='random')p.set('arr',state.arrivals);
   }
   p.set('seed',state.seed);
   if(state.view==='ens'){
@@ -1874,7 +2185,7 @@ function applyHash(){
   const tl=parseInt(h.get('trap'));
   if(Number.isFinite(tl)&&tl>=1&&tl<=40){state.trapL=tl; state.gtau=Math.PI/Math.sqrt(tl);}
   else if(h.has('gt')){const v=Number(h.get('gt')); if(Number.isFinite(v)&&v>0&&v<=10){state.trapL=null; state.gtau=v;}}
-  state.arrivals=h.get('arr')==='regular'?'regular':'random';
+  state.arrivals=['regular','overlap'].includes(h.get('arr'))?h.get('arr'):'random';
   if(h.has('seed')){const s=parseInt(h.get('seed')); if(Number.isFinite(s))state.seed=s;}
   if(LEVELS.includes(h.get('level'))){state.level=h.get('level'); saveLevel();}
   const st=h.get('stage'), newStage=st==='1'?1:st==='3'?3:2, prevStage=state.stage;
