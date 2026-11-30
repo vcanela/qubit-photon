@@ -198,7 +198,7 @@ footer a{color:var(--muted)}
     </div>
     <div>
       <h2>Trapping states</h2>
-      <p>An atom meeting n photons leaves in |g⟩ with probability sin²(gτ√(n+1)). Trapping states satisfy gτ√(n<sub>t</sub>+1) = mπ; for gτ = π/√l, n<sub>t</sub> = lm² − 1. They exist only for one atom at a time. Two atoms entering together oscillate at the collective frequency g√(4n+6), and the first leaves in |g⟩ with probability up to 0.108, 0.035, 0.016 and 0.009 at the first four traps for gτ = π/√2; the escape probability is largest for a short delay between the two and vanishes as the delay approaches τ.</p>
+      <p>An atom meeting n photons leaves in |g⟩ with probability sin²(gτ√(n+1)). Trapping states satisfy gτ√(n<sub>t</sub>+1) = mπ; for gτ = π/√l, n<sub>t</sub> = lm² − 1. They exist only for one atom at a time. Two atoms entering together oscillate at the collective frequency g√(4n+6), and the first leaves in |g⟩ with probability up to 0.108, 0.035, 0.016 and 0.009 at the first four traps for gτ = π/√2; the escape probability is largest for a short delay between the two and vanishes as the delay approaches τ. Pairs mode runs exactly this experiment; its chart recomputes p₀⁽¹⁾(s) and p₀⁽²⁾(s) for the current photon number.</p>
       <p>Background: Filipowicz, Javanainen &amp; Meystre (1986); Meystre, Rempe &amp; Walther (1988); Canela, PhD thesis (2017), ch. 5.</p>
     </div>
   </div>
@@ -289,8 +289,17 @@ footer a{color:var(--muted)}
           <button data-arr="random" class="on" data-t="arr-random">Random</button>
           <button data-arr="regular" data-t="arr-regular">Regular</button>
           <button data-arr="overlap" data-t="arr-overlap">Overlapping</button>
+          <button data-arr="pairs" data-t="arr-pairs">Pairs</button>
         </div>
-        <p class="note" style="margin-top:6px" data-t="arrNote">Random and Regular send one atom at a time. Overlapping lets atoms arrive whenever they like, so several can share the cavity.</p>
+        <p class="note" style="margin-top:6px" data-t="arrNote">Random and Regular send one atom at a time. Overlapping lets atoms arrive whenever they like, so several can share the cavity. Pairs sends two atoms, the second a delay sτ after the first.</p>
+      </div>
+      <div class="knob" id="knob-delay" style="display:none">
+        <label><span data-t="lbl-delay">Delay s (fraction of τ)</span> <span class="val" id="v-delay">0.20</span></label>
+        <input type="range" id="k-delay" min="0" max="0.99" step="0.01" value="0.2">
+      </div>
+      <div id="escape-box" style="display:none;margin-bottom:10px">
+        <canvas id="cv-escape" height="120"></canvas>
+        <p class="note" id="escape-note"></p>
       </div>
     </div>
 
@@ -762,6 +771,9 @@ class Trajectory{
    instead. Both are accurate to machine precision: still no timestep error.
    At most KMAX atoms share the cavity; at the highest rate on offer about
    one atom in several thousand arrives to a full cavity and is turned away.
+   Pairs mode (thesis §5.3): atoms come two at a time, the second entering
+   s·τ after the first; the next pair arrives an exponential waiting time
+   (rate R) after the previous pair has left, so pairs never overlap.
    ============================================================ */
 const KMAX=5;                                   // atoms that may share the cavity
 const popc=s=>{let c=0;while(s){c+=s&1;s>>=1;}return c;};
@@ -848,6 +860,7 @@ class Micromaser extends Trajectory{
     this.propK=[]; this.prop=this.propFor(0);
     this.atoms=[]; this.atomCount=0; this.atomsG=0; this.skipped=0;
     this.atomIn=false;
+    this.pairPhase=0;                            // pairs mode: 1 while the second atom is due
     this.nextArrival=this.t+this.waitAtom();
     this.nextEvent=this.nextEventTime();
     this.pnAcc=new Float64Array(NMAX+1); this.accT=0;
@@ -907,6 +920,7 @@ class Micromaser extends Trajectory{
       this.r=this.rng();
       this.atoms.push({t:this.t,emitted}); if(emitted)this.atomsG++;
       this.inside.shift(); this.k--;
+      if(this.pump.pairs&&this.k===0&&!this.pairPhase)this.nextArrival=this.t+this.waitAtom();   // pair gone: wait for the next
     } else {                                      // a new atom arrives, excited
       if(this.k<KMAX){
         const old=this.psi, nw=new Float64Array(old.length*2), top=1<<this.k;
@@ -916,7 +930,9 @@ class Micromaser extends Trajectory{
         const used=new Set(this.inside.map(a=>a.lane)); let lane=0; while(used.has(lane))lane++;
         this.inside.push({tIn:this.t, lane}); this.k++; this.atomCount++;
       } else this.skipped++;                      // cavity full (very rare at these rates)
-      this.nextArrival=this.t+this.waitAtom();
+      if(!this.pump.pairs) this.nextArrival=this.t+this.waitAtom();
+      else if(this.pairPhase===0){ this.pairPhase=1; this.nextArrival=this.t+this.pump.s*this.pump.tau; }   // partner due s·τ later
+      else { this.pairPhase=0; this.nextArrival=Infinity; }                                                // next pair waits for this one to leave
     }
     this.prop=this.propFor(this.k); this.atomIn=this.k>0;
     this.nextEvent=this.nextEventTime();
@@ -963,13 +979,46 @@ class Micromaser extends Trajectory{
       propK:this.propK, hamsK:this.hamsK, prop:this.prop, atoms:[], atomCount:0, atomsG:0, skipped:0, atomIn:this.atomIn,
       pnAcc:Float64Array.from(this.pnAcc), accT:this.accT});
     f.r=f.rng()*this.norm2();                     // conditional waiting-time record, as in Trajectory.fork
-    f.nextArrival=f.t+f.waitAtom();               // random arrivals are memoryless
+    f.pairPhase=this.pairPhase;
+    // Random arrivals are memoryless, so the branch redraws its wait, except
+    // for a pair partner already on its way or a pair still inside.
+    f.nextArrival=this.pump.pairs&&(this.pairPhase||this.k)?this.nextArrival:f.t+f.waitAtom();
     f.nextEvent=f.nextEventTime();
     f.hist=newHist(this.hist.keys); f.recordSample();
     return f;
   }
 }
 const LANES=['pe','pe1','pe2','pe3','pe4'];
+
+/* Two atoms meeting the Fock state |n⟩, the second entering s·τ after the
+   first (Canela thesis §5.3, Fig. 5.7). Without loss the state stays in one
+   excitation block, so each stage is a single small matrix exponential.
+   Returns [P(atom 1 leaves in |g⟩), P(atom 2 leaves in |g⟩)], unconditional. */
+const pairHams={};                               // lossless block Hamiltonians, by detuning
+function pairEscape(n, gtau, delta, s){
+  const H=pairHams[delta]||(pairHams[delta]=[blockHams(1,{delta,kappa:0},1),blockHams(2,{delta,kappa:0},1)]);
+  const H1=H[0], H2=H[1];
+  const ev=(H,v,h)=>{                            // exp(−iHh)·v for one block
+    const d=v.length/2, Ar=H.Hi.map(x=>h*x), Ai=H.Hr.map(x=>-h*x);
+    const [Er,Ei]=d===1?[Float64Array.of(Math.exp(Ar[0])*Math.cos(Ai[0])),Float64Array.of(Math.exp(Ar[0])*Math.sin(Ai[0]))]:expmC(Ar,Ai,d);
+    const out=new Float64Array(2*d);
+    for(let a=0;a<d;a++)for(let c=0;c<d;c++){ const r=Er[a*d+c], i=Ei[a*d+c];
+      out[2*a]+=r*v[2*c]-i*v[2*c+1]; out[2*a+1]+=r*v[2*c+1]+i*v[2*c]; }
+    return out;
+  };
+  const w=(v,a)=>v[2*a]**2+v[2*a+1]**2;
+  // atom 1 alone, block n+1 of k=1: [(g, n+1), (e, n)]
+  let v=ev(H1[n+1], Float64Array.of(0,0,1,0), s*gtau);
+  // atom 2 enters excited. Block n+2 of k=2: [(gg,n+2), (eg,n+1), (ge,n+1), (ee,n)], bit 0 = atom 1
+  v=ev(H2[n+2], Float64Array.of(0,0,0,0,v[0],v[1],v[2],v[3]), (1-s)*gtau);
+  const p1=w(v,0)+w(v,2);                        // atom 1 in |g⟩
+  // atom 1 leaves; atom 2 stays s·τ more. Branch on atom 1's result.
+  let p2=0;
+  const gB=ev(H1[n+2], Float64Array.of(v[0],v[1],v[4],v[5]), s*gtau);   // atom 1 in g: [(g,n+2),(e,n+1)]
+  const eB=ev(H1[n+1], Float64Array.of(v[2],v[3],v[6],v[7]), s*gtau);   // atom 1 in e: [(g,n+1),(e,n)]
+  p2=w(gB,0)+w(eB,0);
+  return [p1,p2];
+}
 
 /* ============================================================
    MASTER EQUATION — the ensemble average, computed directly.
@@ -1048,6 +1097,7 @@ const state={
   level:'physics',
   // Stage 3 (micromaser)
   trapL:8, gtau:Math.PI/Math.sqrt(8),   // gτ = π/√l when trapL is set
+  delay:0.2,                            // Pairs: second atom enters delay·τ after the first
   rate:0.2, arrivals:'random', kappa3:0.0005,
   pnMode:'now',
 };
@@ -1165,8 +1215,14 @@ const TEXT={
   'arr-random': {physics:'Random'},
   'arr-regular':{physics:'Regular'},
   'arr-overlap':{physics:'Overlapping'},
-  'arrNote':    {physics:'Random and Regular send one atom at a time: each wait starts when the last atom leaves. Overlapping lets atoms arrive whenever they like, so several can be inside at once.',
-                 research:'Random/Regular: one atom at a time, wait measured from the last exit. Overlapping: Poissonian pumping, up to five atoms inside at once.'},
+  'arr-pairs':  {physics:'Pairs'},
+  'arrNote':    {physics:'Random and Regular send one atom at a time: each wait starts when the last atom leaves. Overlapping lets atoms arrive whenever they like, so several can be inside at once. Pairs sends atoms two at a time, the second entering a delay sτ after the first; R is then the rate of pairs.',
+                 research:'Random/Regular: one atom at a time, wait measured from the last exit. Overlapping: Poissonian pumping, up to five atoms inside at once. Pairs: two atoms with entry delay sτ (thesis §5.3); R is the pair rate, wait measured from the pair’s last exit.'},
+  'lbl-delay':  {physics:'Delay s (fraction of τ)'},
+  'escA1':      {physics:'atom 1', research:'p₀⁽¹⁾'},
+  'escA2':      {physics:'atom 2', research:'p₀⁽²⁾'},
+  'escNote':    {physics:'Chance that each atom of a pair leaves in |g⟩, adding a photon, if the pair meets n = {n} photons, against the delay s. At s = {s}: atom 1 {p1}, atom 2 {p2}. Cavity loss during the transit is neglected.',
+                 research:'Ground-state probability at exit for each atom of a pair meeting |{n}⟩, against s (cf. Canela thesis Fig. 5.7); lossless, unconditional. At s = {s}: p₀⁽¹⁾ = {p1}, p₀⁽²⁾ = {p2}.'},
   'r-inside':   {physics:'atoms inside'},
   'pnLimit':    {explore:'The light has reached the most photons this simulation can hold ({v}). Results near the top are no longer reliable.',
                  physics:'The field has reached the simulation’s photon-number limit (n = {v}). Values near the top are no longer reliable.',
@@ -1178,6 +1234,8 @@ const TEXT={
   'banner3':    {explore:'<b>Atom beam.</b> High-energy atoms fly through the box one at a time. Each one may leave a photon behind, and leaks take photons away. Watch where the photon count settles, and how the atoms leave. The quick spikes are atoms borrowing a photon and handing it back during their trip.',
                  physics:'<b>Micromaser.</b> Excited atoms cross the cavity one at a time, each interacting for the same time τ. Each atom is detected as it leaves: found in |g⟩, it added a photon; found in |e⟩, it did not. The spikes in ⟨n⟩ are atoms mid-transit: over a full Rabi cycle the photon is borrowed and returned.',
                  research:'<b>Micromaser.</b> One atom at a time, injected in |e⟩, coupled for τ, measured projectively at exit. Spikes in ⟨n̂⟩ are mid-transit Rabi cycling. For multi-atom events, set Arrivals to Overlapping.'},
+  'banner3p':   {physics:'<b>Micromaser, atoms in pairs.</b> Atoms now come two at a time: the second enters a delay sτ after the first, and the next pair waits until both have left. The small chart under the Delay control shows how likely each atom is to add a photon at the field’s current photon number. At a trapping state a lone atom never adds one, but a pair can.',
+                 research:'<b>Paired atoms</b> (thesis §5.3). Two atoms per event, entry delay sτ, pairs non-overlapping. The chart gives p₀⁽¹⁾(s) and p₀⁽²⁾(s) for a pair meeting the current Fock state; trajectories include loss and photon counting.'},
   'banner3o':   {physics:'<b>Micromaser, overlapping atoms.</b> Atoms now arrive at random whether or not the cavity is empty, so two or more can be inside together. Each atom’s P(e) is drawn in its own shade. Together, atoms exchange energy with the field at different rates from a lone atom, so a trapping state no longer holds for ever.',
                  research:'<b>Poissonian pumping.</b> Arrivals form a Poisson process of rate R, independent of transits, so N(t) atoms share the mode (at most five). Each exit is a projective measurement of that atom alone, which conditions the field and the atoms still inside. Multi-atom events can carry the field through a trapping state.'},
   'r-atoms':    {explore:'atoms sent', physics:'atoms'},
@@ -1203,7 +1261,8 @@ const TEXT={
       <p>Excited atoms cross the cavity one at a time, each interacting for the same time τ. An atom that meets n photons leaves in the ground state, having added a photon, with probability sin²(gτ√(n+1)).</p></div>
       <div><h2>Trapping states</h2>
       <p>When gτ√(n+1) is a whole multiple of π, that probability is zero: the atom completes whole Rabi cycles and leaves excited. These photon numbers are <b>trapping states</b>. With low loss the field locks onto one, giving light far more regular than a laser (Mandel Q close to −1).</p>
-      <p>That relies on one atom at a time. Choose <b>Overlapping</b> arrivals and atoms can share the cavity. Two atoms together exchange energy with the field at a different rate (g√(4n+6) for the pair, against g√(n+1) for one atom), so they do not complete whole cycles at a trapping state, and the field can be pushed past it.</p></div>`},
+      <p>That relies on one atom at a time. Choose <b>Overlapping</b> arrivals and atoms can share the cavity. Two atoms together exchange energy with the field at a different rate (g√(4n+6) for the pair, against g√(n+1) for one atom), so they do not complete whole cycles at a trapping state, and the field can be pushed past it.</p>
+      <p><b>Pairs</b> sends atoms two at a time with a chosen delay between them, so you can see how much the timing matters: a short delay is by far the most effective.</p></div>`},
 
   /* explanation drawer */
   'drawer':{
@@ -1236,6 +1295,7 @@ function pickText(key,fallback){
 // For text drawn by JavaScript. v fills '{v}'.
 function T(key,v){
   const s=pickText(key,'');
+  if(v!=null&&typeof v==='object')return s.replace(/\{(\w+)\}/g,(m,k)=>v[k]!=null?v[k]:m);   // several fields: {n}, {s}, ...
   return v==null?s:s.replace('{v}',v);
 }
 // Unit shown after rate values: dropped at Explore, where g₀ means nothing yet.
@@ -1257,7 +1317,7 @@ function currentInit(){
           qubit:state.stage===3?'g':state.qubit};          // Stage 3: atoms bring the excitation
 }
 function currentPump(){
-  return state.stage===3?{gtau:state.gtau, R:state.rate, regular:state.arrivals==='regular', overlap:state.arrivals==='overlap', gOn:1}:null;
+  return state.stage===3?{gtau:state.gtau, R:state.rate, regular:state.arrivals==='regular', overlap:state.arrivals==='overlap', pairs:state.arrivals==='pairs', s:state.delay, gOn:1}:null;
 }
 // Trapping states n = l·m² − 1, listed only when gτ = π/√l exactly.
 function trapList(){
@@ -1265,7 +1325,7 @@ function trapList(){
   const out=[]; for(let m=1;;m++){const n=state.trapL*m*m-1; if(n>NMAX)break; out.push(n);} return out;
 }
 function resetTraj(){
-  const pump=currentPump(), Engine=pump&&pump.overlap?Micromaser:Trajectory;   // overlapping atoms need the multi-atom engine
+  const pump=currentPump(), Engine=pump&&(pump.overlap||pump.pairs)?Micromaser:Trajectory;   // several atoms at once need the multi-atom engine
   state.traj=new Engine(currentParams(),currentInit(),state.seed>>>0,pump);
   state.branch=null; state.forkT=null;
   state.pnAxisMax=pnAxisMaxFor(state.traj);   // freeze the P(n) n-axis for this run
@@ -1674,7 +1734,37 @@ function updateReadouts(){
   $('r-clicks').textContent=String(t.clicks.length);
   if(t.pump){ $('r-atoms').textContent=String(t.atomCount); $('r-added').textContent=String(t.atomsG); }
 }
-function drawAll(){drawPn();drawGauge();drawStrips();}
+function drawAll(){drawPn();drawGauge();drawStrips();drawEscape();}
+/* Pairs mode: the chance that each atom of a pair leaves in |g⟩ (adds a
+   photon), against the delay s, for a pair meeting the field's current
+   photon number, as in Canela thesis Fig. 5.7. Recomputed only when that
+   number changes; it is read between pairs, not mid-transit. */
+function drawEscape(){
+  const t=state.traj; if(!t||state.stage!==3||state.arrivals!=='pairs')return;
+  if(t.k===0||state.escN==null)state.escN=Math.min(NMAX-2,Math.round(t.observables().n));
+  const n=state.escN, key=[n,state.gtau,state.delta].join('|');
+  if(state.escKey!==key){
+    const S=[],P1=[],P2=[]; for(let i=0;i<=99;i++){ const sv=i/100, [a,b]=pairEscape(n,state.gtau,state.delta,sv); S.push(sv); P1.push(a); P2.push(b); }
+    state.escCurve={S,P1,P2}; state.escKey=key;
+  }
+  const {S,P1,P2}=state.escCurve, [c,w,h]=ctx2d($('cv-escape'));
+  const pad={l:40,r:8,t:16,b:20}; drawGrid(c,w,h,pad);
+  const ymax=Math.max(1e-6,...P1,...P2)*1.15;
+  const x=v=>pad.l+(w-pad.l-pad.r)*v, y=v=>h-pad.b-(h-pad.t-pad.b)*v/ymax;
+  for(const [P,col] of [[P2,'--cyan2'],[P1,'--cyan']]){
+    c.strokeStyle=css(col); c.lineWidth=1.6; c.beginPath();
+    S.forEach((sv,i)=>i?c.lineTo(x(sv),y(P[i])):c.moveTo(x(sv),y(P[i]))); c.stroke();
+  }
+  c.lineWidth=1; c.strokeStyle=css('--amber'); c.setLineDash([3,3]);
+  c.beginPath(); c.moveTo(x(state.delay),pad.t); c.lineTo(x(state.delay),h-pad.b); c.stroke(); c.setLineDash([]);
+  const i=Math.round(state.delay*100), fmt=v=>v<1e-3?v.toExponential(1):v.toFixed(3);
+  c.fillStyle=css('--muted'); c.font='10px '+css('--mono');
+  c.fillText(fmt(ymax/1.15),2,pad.t+4); c.fillText('0',pad.l-10,h-pad.b);
+  c.fillText('0',pad.l-3,h-6); c.fillText('s',w/2,h-6); c.fillText('1',w-pad.r-6,h-6);
+  c.fillStyle=css('--cyan'); c.fillText(T('escA1'),pad.l+4,11);
+  c.fillStyle=css('--cyan2'); c.fillText(T('escA2'),pad.l+70,11);
+  $('escape-note').innerHTML=T('escNote',{n,s:state.delay.toFixed(2),p1:fmt(P1[i]),p2:fmt(P2[i])});
+}
 let rafId=null;
 function loop(){
   if(!state.running)return;
@@ -1788,9 +1878,10 @@ $('tab-s3').addEventListener('click',()=>{
 function stageTexts(){
   const st=state.stage;
   $('note-kappa').innerHTML=T(st===1?'noteKappa1':st===3?'noteKappa3':'noteKappa2');
-  const ov=st===3&&state.arrivals==='overlap';
-  const banner=$('stage-banner'), b=st===1?'banner1':st===3?(ov?'banner3o':'banner3'):null;
-  $('r-inside-k').style.display=$('r-inside').style.display=ov?'':'none';
+  const ov=st===3&&state.arrivals==='overlap', pr=st===3&&state.arrivals==='pairs';
+  const banner=$('stage-banner'), b=st===1?'banner1':st===3?(ov?'banner3o':pr?'banner3p':'banner3'):null;
+  $('r-inside-k').style.display=$('r-inside').style.display=ov||pr?'':'none';
+  $('knob-delay').style.display=$('escape-box').style.display=pr?'':'none';
   banner.classList.toggle('show',!!b);
   banner.innerHTML=b?T(b):'';
 }
@@ -1822,6 +1913,7 @@ $('k-gtau').addEventListener('input',e=>{ state.trapL=null; state.gtau=parseFloa
 knobWire('k-rate','v-rate',v=>v.toFixed(2),'rate');
 knobWire('k-kappa3','v-kappa3',v=>v.toFixed(4)+unitG(),'kappa3');
 segWire('seg-arr','arr',v=>{ state.arrivals=v; stageTexts(); paramChanged(); });
+knobWire('k-delay','v-delay',v=>v.toFixed(2),'delay');
 function setPnMode(m){
   state.pnMode=m;
   $('pn-now').classList.toggle('on',m==='now'); $('pn-avg').classList.toggle('on',m==='avg');
@@ -1900,6 +1992,10 @@ const EXP_RESEARCH=[
  q:'gτ = π/√2 (trapping states 1, 7, 17, 31), field in |1⟩, Arrivals <em>Overlapping</em>, R = 0.2, so more than half the atoms share the cavity with another at some point (1 − e<sup>−2Rτ</sup> ≈ 0.59). Run at high Speed for a few thousand gt. <em>Predict:</em> which traps break, and in what order of difficulty?',
  disc:'They break in order, each more slowly than the last. If a second atom enters together with the first, the pair oscillates at the collective frequency g√(4n+6) and the first atom leaves in |g⟩ with probability 0.108 at n<sub>t</sub> = 1, 0.035 at 7, 0.016 at 17 and 0.009 at 31; the probability falls to zero as the delay between them approaches τ (Canela thesis, §5.3, Fig. 5.7). In our test runs n = 1 broke within about 10 to 260 gt, n = 7 after a few hundred to 1800 gt, and n = 17 often still held at 3000 gt. Watch the P(e) strip: each shade is a different atom, and an exit visibly shifts the P(e) of the atoms still inside.',
  cfg:{stage:3,field:'fock',n0:1,trap:2,rate:0.2,kappa3:0.0005,arrivals:'overlap'}},
+{stage:3,title:'Timing is everything',
+ q:'gτ = π/√2, field in |7⟩ (the m = 2 trapping state), Arrivals <em>Pairs</em>, R = 0.2, κ = 0 so that only pairs can move the field. Run with s = 0, then s = 0.5, then s = 0.9, and read the chart under the Delay control. <em>Predict:</em> how the mean time to escape n = 7 scales with the delay.',
+ disc:'Per pair the escape probability is p₀⁽¹⁾ + p₀⁽²⁾ = 0.070, 0.018 and 5×10⁻⁵ for s = 0, 0.5 and 0.9. With a pair cycle of 1/R + (1+s)τ that gives mean escape times of about 100 gt, 460 gt and 2×10⁵ gt; over 200 runs each we measured 109 gt and 460 gt for the first two. The chart reproduces Fig. 5.7 of the thesis: p₀⁽¹⁾(s) falls to zero as s → 1, and its slope flattens m times at the m-th trapping state (here near s ≈ 0.03 and 0.51), where atom 2 enters most nearly in phase with atom 1’s Rabi cycling. Try starting in |17⟩: the curves are lower still, and flatten three times.',
+ cfg:{stage:3,field:'fock',n0:7,trap:2,rate:0.2,kappa3:0,arrivals:'pairs',delay:0}},
 ];
 const EXP_PHYSICS=[
 {stage:1,title:'Something from nothing',
@@ -1946,6 +2042,10 @@ const EXP_PHYSICS=[
  q:'Trapping preset n = 7 again, but Arrivals set to <em>Overlapping</em> at R = 0.4, so atoms no longer wait for the cavity to empty. Raise the Speed and watch ⟨n̂⟩ and the <em>atoms inside</em> readout. <em>Predict:</em> does the field still stop at 7?',
  disc:'Not for ever. At first it locks onto 7 as before, but sooner or later (a few hundred to about 1800 gt in our test runs) it gets past. Two atoms inside together exchange energy with the field at a different rate from a lone atom, so at n = 7 they do not complete whole Rabi cycles, and one can leave in |g⟩. Just above the trap a lone atom adds a photon only about 4% of the time, so loss often drops the field back to 7; when it does not, the field climbs all the way to the next trap at 31.',
  cfg:{stage:3,field:'fock',n0:0,trap:8,rate:0.4,kappa3:0.0005,arrivals:'overlap'}},
+{stage:3,title:'Two at once',
+ q:'Trapping preset n = 1, field starting in |1⟩, Arrivals set to <em>Pairs</em> with delay s = 0 (both atoms enter together), and no cavity loss. Run it. Then Reset with s = 0.9. <em>Predict:</em> which delay gets the field past n = 1?',
+ disc:'With s = 0 the field leaves n = 1 within a few pairs (tens of gt): each atom of the pair adds a photon with probability 0.108, about 22% per pair. With s = 0.9 it essentially never leaves (about 1 pair in 65 000). When the delay is long, atom 1 spends almost its whole transit alone and completes its single-atom cycle, so it leaves excited, as at any trap. When both enter together they exchange energy with the field as one system, at a frequency that is not a whole multiple of the trap condition. The chart under the Delay control shows the full dependence on s.',
+ cfg:{stage:3,field:'fock',n0:1,trap:2,rate:0.2,kappa3:0,arrivals:'pairs',delay:0}},
 ];
 const EXP_EXPLORE=[
 {stage:1,title:'Ping-pong with a photon',
@@ -2035,6 +2135,7 @@ function applyCfg(cfg){
   if(cfg.rate!=null)state.rate=cfg.rate;
   if(cfg.kappa3!=null)state.kappa3=cfg.kappa3;
   if(cfg.stage===3)state.arrivals=cfg.arrivals??'random';
+  if(cfg.delay!=null)state.delay=cfg.delay;
   syncControls();
   state.showTheory=false;   // don't give away the answer to a predict-first experiment
   state.pnMode='now'; setPnMode('now');
@@ -2138,6 +2239,7 @@ function writeHash(){
     p.set('rate',state.rate);
     p.set('k3',state.kappa3);
     if(state.arrivals!=='random')p.set('arr',state.arrivals);
+    if(state.arrivals==='pairs')p.set('s',state.delay);
   }
   p.set('seed',state.seed);
   if(state.view==='ens'){
@@ -2163,6 +2265,7 @@ function syncControls(){   // push state into every control and its label
   $('k-rate').value=state.rate; $('v-rate').textContent=state.rate.toFixed(2);
   $('k-kappa3').value=state.kappa3; $('v-kappa3').textContent=state.kappa3.toFixed(4)+unitG();
   segSet('seg-arr','arr',state.arrivals);
+  $('k-delay').value=state.delay; $('v-delay').textContent=state.delay.toFixed(2);
   trapsNote();
 }
 // Read the hash and apply it. Returns false if there is nothing to read.
@@ -2185,7 +2288,8 @@ function applyHash(){
   const tl=parseInt(h.get('trap'));
   if(Number.isFinite(tl)&&tl>=1&&tl<=40){state.trapL=tl; state.gtau=Math.PI/Math.sqrt(tl);}
   else if(h.has('gt')){const v=Number(h.get('gt')); if(Number.isFinite(v)&&v>0&&v<=10){state.trapL=null; state.gtau=v;}}
-  state.arrivals=['regular','overlap'].includes(h.get('arr'))?h.get('arr'):'random';
+  state.arrivals=['regular','overlap','pairs'].includes(h.get('arr'))?h.get('arr'):'random';
+  num('s','k-delay','delay');
   if(h.has('seed')){const s=parseInt(h.get('seed')); if(Number.isFinite(s))state.seed=s;}
   if(LEVELS.includes(h.get('level'))){state.level=h.get('level'); saveLevel();}
   const st=h.get('stage'), newStage=st==='1'?1:st==='3'?3:2, prevStage=state.stage;
