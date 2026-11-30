@@ -129,9 +129,13 @@ canvas{display:block;width:100%;border-radius:8px;background:#0c1017}
 .toprow{display:grid;grid-template-columns:1fr 210px;gap:12px}
 @media(max-width:1100px){.toprow{grid-template-columns:1fr}}
 #gaugecard{display:flex;flex-direction:column}
-#readouts{display:grid;grid-template-columns:1fr auto;gap:6px 10px;margin-top:10px;font-family:var(--mono);font-size:12.5px}
+/* Fixed value column: a value changing length (e.g. P(e) for several atoms)
+   must never re-wrap the labels, or the card's height changes and every
+   strip below jumps. */
+#readouts{display:grid;grid-template-columns:minmax(0,1fr) 72px;gap:6px 10px;margin-top:10px;font-family:var(--mono);font-size:12.5px}
 #readouts .k{color:var(--muted)}
-#readouts .v{text-align:right;color:var(--ink)}
+#readouts .v{text-align:right;color:var(--ink);white-space:nowrap}
+#readouts .v.span{grid-column:1/-1;margin-top:-4px;overflow:hidden;text-overflow:ellipsis}   /* several atoms: own line */
 #readouts .v.hot{color:var(--amber)}
 .viewtabs{display:flex;gap:6px;margin-left:8px}
 .viewtabs button{background:none;border:1px solid var(--line);color:var(--muted);font-size:12px;padding:4px 10px;border-radius:6px}
@@ -1881,6 +1885,7 @@ function stageTexts(){
   const ov=st===3&&state.arrivals==='overlap', pr=st===3&&state.arrivals==='pairs';
   const banner=$('stage-banner'), b=st===1?'banner1':st===3?(ov?'banner3o':pr?'banner3p':'banner3'):null;
   $('r-inside-k').style.display=$('r-inside').style.display=ov||pr?'':'none';
+  $('r-pe').classList.toggle('span',ov||pr);      // room for one P(e) per atom, on a line of its own
   $('knob-delay').style.display=$('escape-box').style.display=pr?'':'none';
   banner.classList.toggle('show',!!b);
   banner.innerHTML=b?T(b):'';
